@@ -583,7 +583,21 @@ body{display:flex;align-items:center;justify-content:center}
 (function(){
 
 function juceEmit(paramId,eventType,value){try{var b=window.__JUCE__&&window.__JUCE__.backend;if(!b)return;var p={eventType:eventType};if(value!==undefined)p.value=value;b.emitEvent("__juce__slider"+paramId,p);}catch(e){}}
-function sendToJuce(param,value){juceEmit(param,"valueChanged",value);}
+// The UI works in knob positions (0-1). JUCE expects real parameter values, so convert both ways.
+// These ranges must match createLayout() in PluginProcessor.cpp.
+function skewFor(s,e,c){return Math.log(0.5)/Math.log((c-s)/(e-s));}
+var RANGES={
+  cutoff:{s:20,e:20000,k:skewFor(20,20000,1000)},
+  resonance:{s:0.5,e:4,k:skewFor(0.5,4,1.2)},
+  feedback:{s:0,e:0.95,k:1},
+  decay:{s:0.1,e:10,k:1},
+  lfo_rate:{s:0.01,e:8,k:1},
+  input:{s:-12,e:12,k:1},
+  output:{s:-12,e:12,k:1}
+};
+function toScaled(param,n){var r=RANGES[param];n=Math.max(0,Math.min(1,n));if(!r)return n;return r.s+(r.e-r.s)*Math.pow(n,1/r.k);}
+function toNorm(param,v){var r=RANGES[param];if(!r)return Math.max(0,Math.min(1,v));var t=Math.max(0,Math.min(1,(v-r.s)/(r.e-r.s)));return Math.pow(t,r.k);}
+function sendToJuce(param,value){juceEmit(param,"valueChanged",toScaled(param,value));}
 function beginGesture(param){juceEmit(param,"sliderDragStarted");}
 function endGesture(param){juceEmit(param,"sliderDragEnded");}
 
@@ -606,6 +620,8 @@ function applyPreset(p){
   var n=document.getElementById("preset-name");
   if(n)n.textContent=p.name;
   updateAllKnobs();
+  // send the preset to the audio engine too (it used to change only the screen)
+  for(var key in p){if(key!=="name"&&params[key]!==undefined){beginGesture(key);sendToJuce(key,params[key]/100);endGesture(key);}}
 }
 
 var CIRC_MOTION=2*Math.PI*70,CIRC_STD=2*Math.PI*29,CIRC_MINI=2*Math.PI*15;
@@ -626,9 +642,9 @@ function updateKnobDisplay(param,val){
   updateKnobVisual(param,n);
   var el=document.getElementById("val-"+param);
   if(!el)return;
-  if(param==="cutoff"){el.textContent=n<0.4?Math.round(20+n*980)+" Hz":((20+n*19980)/1000).toFixed(1)+"kHz";}
-  else if(param==="decay"){el.textContent=(0.1+n*9.9).toFixed(2)+"s";}
-  else if(param==="input"||param==="output"){var db=(n-0.5)*24;el.textContent=(db>=0?"+":"")+db.toFixed(1)+" dB";}
+  if(param==="cutoff"){var hz=toScaled("cutoff",n);el.textContent=hz<1000?Math.round(hz)+" Hz":(hz/1000).toFixed(1)+"kHz";}
+  else if(param==="decay"){el.textContent=toScaled("decay",n).toFixed(2)+"s";}
+  else if(param==="input"||param==="output"){var db=toScaled(param,n);el.textContent=(db>=0?"+":"")+db.toFixed(1)+" dB";}
   else if(param==="drive"){var db2=n*24-12;el.textContent=(db2>=0?"+":"")+db2.toFixed(1)+" dB";}
   else if(param==="lfo_rate"){var steps=["1/32","1/16","1/8","1/4","1/2","1","2","4"];el.textContent=steps[Math.round(n*(steps.length-1))];}
   else{el.textContent=Math.round(val)+"%";}
@@ -638,7 +654,7 @@ function updateAllKnobs(){for(var p in params)updateKnobDisplay(p,params[p]);}
 
 function applyMotionMacro(v){
   var n=v/100;
-  params.cutoff=Math.max(0,Math.min(100,80-n*60));
+  params.cutoff=Math.max(0,Math.min(100,85-n*43));   // about 10 kHz down to about 470 Hz
   params.resonance=Math.min(100,20+n*55);
   params.drive=Math.min(100,n*45);
   params.delay_mix=Math.min(100,10+n*60);
@@ -788,7 +804,7 @@ function subscribeJuceParams(){
   try{
     var b=window.__JUCE__&&window.__JUCE__.backend;if(!b)return;
     Object.keys(params).forEach(function(p){
-      b.addEventListener("__juce__slider"+p,function(evt){try{var d=JSON.parse(evt.data);if(d.sliderValue!==undefined){params[p]=d.sliderValue*100;updateKnobDisplay(p,params[p]);}}catch(e){}});
+      b.addEventListener("__juce__slider"+p,function(evt){try{var d=JSON.parse(evt.data);if(d.sliderValue!==undefined){params[p]=toNorm(p,d.sliderValue)*100;updateKnobDisplay(p,params[p]);}}catch(e){}});
     });
     b.addEventListener("__juce__sliderbypass",function(evt){try{var d=JSON.parse(evt.data);if(d.sliderValue!==undefined){var bp=d.sliderValue>0.5;bypassOn=bp;var btn=document.getElementById("power-btn");if(btn){btn.classList.toggle("on",!bp);btn.classList.toggle("off",bp);}}}catch(e){}});
     Object.keys(params).forEach(function(p){juceEmit(p,"requestInitialUpdate");});
