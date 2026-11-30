@@ -46,11 +46,11 @@ namespace
     // Nova Heat-style soft saturation: asymmetric with even harmonics
     inline float novaHeatSaturate (float x, float drive) noexcept
     {
-        // drive 0..10 mapped to saturation depth
-        const float depth = 1.0f + drive * 0.35f;
-        const float s = std::tanh (x * depth);
-        // Asymmetric: slight bias generates 2nd harmonic like tape/tube
-        return s + 0.015f * drive * (s * s);
+        // drive 0..10 blends toward a tanh curve: unity gain for quiet material, gentle
+        // rounding and harmonics as peaks approach full scale (the limiter does the rest).
+        // The old curve added up to +11 dB of gain and ~18 % distortion at drive 5.
+        const float k = juce::jlimit (0.0f, 0.85f, drive * 0.085f);
+        return x + k * (std::tanh (x) - x);
     }
 
     // 8 factory presets: { gain, drive, ceiling, outputGain, style(0-5),
@@ -308,6 +308,8 @@ void NovaApexAudioProcessor::resetState() noexcept
     inputPeakHoldL = inputPeakHoldR = 0.0f;
     outputPeakHoldL = outputPeakHoldR = 0.0f;
     ditherState = { 0.0f, 0.0f };
+    for (auto& h : minHold) h.reset();
+    reportedLatency = -1;
 }
 
 void NovaApexAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -452,8 +454,11 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // Positive Loudness → pushes more into the limiter (+0.5 dB input per +1 dB output)
     //                      and raises the ceiling slightly (+0.25 dB per +1 dB output).
     // Negative Loudness → pulls back symmetrically, keeping the chain consistent.
-    const float loudnessDriveDb  = outputGainDb * 0.5f;   // extra input push
-    const float loudnessCeilAdj  = outputGainDb * 0.25f;  // ceiling lift
+    // Turning Loudness up pushes the full amount into the limiter (the ceiling stays where
+    // it is); turning it down lowers the output. It used to add gain AFTER the ceiling, so
+    // +3 dB put the master 3 dB over the ceiling.
+    const float loudnessDriveDb  = juce::jmax (0.0f, outputGainDb);
+    const float loudnessCeilAdj  = 0.0f;
     const float effectiveGainDb  = gainDb + loudnessDriveDb;
     const float effectiveCeilDb  = juce::jlimit (-3.0f, 0.0f, ceilingDb + loudnessCeilAdj);
 
@@ -461,7 +466,7 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // Safe Mode: pull ceiling in by 0.3 dB — more headroom, less distortion risk
     const float safeCeilingDb = safeModeOn ? effectiveCeilDb - 0.3f : effectiveCeilDb;
     const float ceilingLinear = dbToLinear (safeCeilingDb);
-    const float outputGainLin = dbToLinear (outputGainDb);
+    const float outputGainLin = dbToLinear (juce::jmin (0.0f, outputGainDb));
 
     // Style-adjusted attack/release
     float effAttackMs  = attackMs;
@@ -511,7 +516,15 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // ── Drive stage with oversampling ──────────────────────────────────
     // Only run oversampled path when drive is active or Analog style
-    const bool needsOversample = (driveVal > 0.01f || style == 4) && osChoice > 0;
+    const bool needsOversample = osChoice > 0;   // always, so latency doesn't jump when Drive moves
+
+    const int latencyNow = lookaheadDelaySamples
+                         + (needsOversample ? juce::roundToInt (oversampler->getLatencyInSamples()) : 0);
+    if (latencyNow != reportedLatency)
+    {
+        reportedLatency = latencyNow;
+        setLatencySamples (latencyNow);
+    }
 
     if (needsOversample)
     {
@@ -550,23 +563,105 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     float grAccum  = 0.0f;
     float grSqAccum = 0.0f;
 
+    auto computeTarget = [&] (float sidechain) noexcept -> float
+    {
+        const float epsilon = 1.0e-9f;
+        float targetGr = 1.0f;
+        if (sidechain > ceilingLinear)
+        {
+            if (safeModeOn)
+            {
+                const float over = sidechain - ceilingLinear;
+                const float knee = ceilingLinear * 0.40f;
+                if (over < knee)
+                {
+                    const float t = over / knee;
+                    targetGr = 1.0f - t * t * (1.0f - ceilingLinear / (sidechain + epsilon));
+                }
+                else
+                {
+                    targetGr = ceilingLinear / (sidechain + epsilon);
+                }
+                targetGr = juce::jmax (targetGr, dbToLinear (-12.0f));
+            }
+            else switch (style)
+            {
+                case 1:  targetGr = ceilingLinear / (sidechain * 1.06f + epsilon); break;
+                case 2:  targetGr = std::sqrt (ceilingLinear / (sidechain + epsilon)); break;
+                case 3:  targetGr = ceilingLinear / (sidechain * 1.18f + epsilon); break;
+                case 4:
+                {
+                    const float over = sidechain - ceilingLinear;
+                    const float knee = ceilingLinear * 0.15f;
+                    if (over < knee)
+                    {
+                        const float t = over / knee;
+                        targetGr = 1.0f - t * t * (1.0f - ceilingLinear / (sidechain + epsilon));
+                    }
+                    else
+                    {
+                        targetGr = ceilingLinear / (sidechain + epsilon);
+                    }
+                    break;
+                }
+                case 5:  targetGr = (ceilingLinear + (sidechain - ceilingLinear) * 0.04f) / (sidechain + epsilon); break;
+                default: targetGr = ceilingLinear / (sidechain + epsilon); break;
+            }
+            targetGr = juce::jmin (1.0f, targetGr);
+        }
+        return targetGr;
+    };
+
+    const int holdWindow = lookaheadDelaySamples + 1;
+    const int numDetectors = link ? 1 : numChannels;
+
     for (int i = 0; i < numSamples; ++i)
     {
-        // Record raw driven samples for linked peak and transient detect
         float samples[2] = { 0.0f, 0.0f };
         for (int ch = 0; ch < numChannels; ++ch)
             samples[ch] = buffer.getSample (ch, i);
 
-        // Linked peak for sidechain
-        float linkedPeak = 0.0f;
-        for (int ch = 0; ch < numChannels; ++ch)
-            linkedPeak = juce::jmax (linkedPeak, std::abs (samples[ch]));
+        // ── Gain computer: one envelope per detector (one when linked) ──
+        float tWeights[2] = { 0.0f, 0.0f };
+        for (int d = 0; d < numDetectors; ++d)
+        {
+            float sidechain = std::abs (samples[d]);
+            if (link)
+                for (int ch = 1; ch < numChannels; ++ch)
+                    sidechain = juce::jmax (sidechain, std::abs (samples[ch]));
+
+            float targetGr = computeTarget (sidechain);
+
+            const float tWeight = transientWeight (samples[d], d, transientAmt);
+            tWeights[d] = tWeight;
+            targetGr = juce::jmin (1.0f, targetGr + (1.0f - targetGr) * tWeight * 0.6f);
+
+            const float lpFactor = lowEndProtectFactor (samples[d], d, lowEndAmt);
+            targetGr = juce::jmin (1.0f, targetGr + (1.0f - targetGr) * lpFactor * 0.5f);
+
+            // True lookahead: hold the lowest gain needed anywhere in the lookahead window,
+            // so gain is already down when the peak reaches the (delayed) output.
+            const float heldTarget = minHold[(size_t) d].push (targetGr, holdWindow);
+
+            float& env = gainEnv[(size_t) d];
+            if (heldTarget < env)
+            {
+                env = attackCoeff * env + (1.0f - attackCoeff) * heldTarget;
+            }
+            else
+            {
+                float relCoeff = releaseCoeff;
+                if (smartReleaseOn && tWeight > 0.05f)
+                    relCoeff = std::pow (releaseCoeff, 1.0f + tWeight * 3.0f);
+                env = relCoeff * env + (1.0f - relCoeff) * heldTarget;
+            }
+        }
+        if (link && numChannels > 1) tWeights[1] = tWeights[0];
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
             const float rawDriven = samples[ch];
 
-            // Store into lookahead + pre-limit buffers
             lookaheadBuf[ch][lookaheadWritePos[ch]] = rawDriven;
             preLimitBuf[ch][preLimitWritePos[ch]]   = rawDriven;
 
@@ -577,129 +672,27 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             lookaheadWritePos[ch] = (lookaheadWritePos[ch] + 1) % kMaxLookaheadSamples;
             preLimitWritePos[ch]  = (preLimitWritePos[ch]  + 1) % kMaxLookaheadSamples;
 
-            // Sidechain value (current look-ahead preview)
-            const float sidechain = link ? linkedPeak : std::abs (rawDriven);
-            const float epsilon   = 1.0e-9f;
-
-            // Compute limiting target gain
-            float targetGr = 1.0f;
-            if (sidechain > ceilingLinear)
-            {
-                // Safe Mode: wide soft-knee (6dB knee), capped at 12dB GR
-                if (safeModeOn)
-                {
-                    const float over = sidechain - ceilingLinear;
-                    const float knee = ceilingLinear * 0.40f; // ~6dB knee
-                    if (over < knee)
-                    {
-                        const float t = over / knee;
-                        targetGr = 1.0f - t * t * (1.0f - ceilingLinear / (sidechain + 1.0e-9f));
-                    }
-                    else
-                    {
-                        targetGr = ceilingLinear / (sidechain + 1.0e-9f);
-                    }
-                    // Cap GR at 12 dB to keep limiting clean
-                    targetGr = juce::jmax (targetGr, dbToLinear (-12.0f));
-                }
-                else switch (style)
-                {
-                    case 0: // Clean: linear
-                        targetGr = ceilingLinear / (sidechain + epsilon);
-                        break;
-                    case 1: // Punch: slightly harder ceiling
-                        targetGr = ceilingLinear / (sidechain * 1.06f + epsilon);
-                        break;
-                    case 2: // Smooth: geometric (gentler ratio)
-                        targetGr = std::sqrt (ceilingLinear / (sidechain + epsilon));
-                        break;
-                    case 3: // Loud: very aggressive
-                        targetGr = ceilingLinear / (sidechain * 1.18f + epsilon);
-                        break;
-                    case 4: // Analog: soft-knee (~3dB knee width)
-                    {
-                        const float over = sidechain - ceilingLinear;
-                        const float knee = ceilingLinear * 0.15f;
-                        if (over < knee)
-                        {
-                            const float t = over / knee;
-                            targetGr = 1.0f - t * t * (1.0f - ceilingLinear / (sidechain + epsilon));
-                        }
-                        else
-                        {
-                            targetGr = ceilingLinear / (sidechain + epsilon);
-                        }
-                        break;
-                    }
-                    case 5: // Master: very conservative true-peak priority
-                        targetGr = (ceilingLinear + (sidechain - ceilingLinear) * 0.04f)
-                                   / (sidechain + epsilon);
-                        break;
-                    default:
-                        targetGr = ceilingLinear / (sidechain + epsilon);
-                        break;
-                }
-                targetGr = juce::jmin (1.0f, targetGr);
-            }
-
-            // Transient preserve: relax GR on transient attacks
-            const float tWeight = transientWeight (rawDriven, ch, transientAmt);
-            targetGr = juce::jmin (1.0f, targetGr + (1.0f - targetGr) * tWeight * 0.6f);
-
-            // Low-end protect: reduce GR when bass energy is high
-            const float lpFactor = lowEndProtectFactor (rawDriven, ch, lowEndAmt);
-            targetGr = juce::jmin (1.0f, targetGr + (1.0f - targetGr) * lpFactor * 0.5f);
-
-            // Smooth gain envelope
-            const int envCh = link ? 0 : ch;
-            float& env = gainEnv[envCh];
-            if (targetGr < env)
-            {
-                env = attackCoeff * env + (1.0f - attackCoeff) * targetGr;
-            }
-            else
-            {
-                // Smart Release: dense transients → faster release (less pumping)
-                float relCoeff = releaseCoeff;
-                if (smartReleaseOn && tWeight > 0.05f)
-                {
-                    // High transient density speeds release by up to 4x
-                    const float speedup = 1.0f + tWeight * 3.0f;
-                    relCoeff = std::pow (releaseCoeff, speedup);
-                }
-                env = relCoeff * env + (1.0f - relCoeff) * targetGr;
-            }
-
-            // Apply gain reduction to delayed sample
+            const float env = gainEnv[(size_t) (link ? 0 : ch)];
             float out = delayed * env;
 
-            // Hard ceiling safety
+            // Hard ceiling safety (only catches what the envelope misses)
             out = juce::jlimit (-ceilingLinear, ceilingLinear, out);
-
-            // Output gain
             out *= outputGainLin;
 
-            // Delta: output what the limiter removed
+            // Delta: what the limiter removed (pre-limit signal already includes input gain)
             if (isDelta)
-            {
-                const int preReadPos = (preLimitWritePos[ch] - lookaheadDelaySamples - 1
-                                        + kMaxLookaheadSamples) % kMaxLookaheadSamples;
-                const float preSignal = preLimitBuf[ch][preReadPos] * inputGainLin * outputGainLin;
-                out = preSignal - out;
-            }
+                out = delayed * outputGainLin - out;
 
-            // Dither
             if (ditherBitsVal > 0)
                 out += triangleDither (ditherState[ch], ditherBitsVal);
 
+            if (! std::isfinite (out)) out = 0.0f;
             buffer.setSample (ch, i, out);
 
-            // Accumulate GR for metering / Nova Guard
             const float grDb  = linearToDb (env);
             grAccum  += grDb;
             grSqAccum += grDb * grDb;
 
-            // Metering
             const float inAbs  = std::abs (rawDriven);
             const float outAbs = std::abs (out);
             rmsAccum    += rawDriven * rawDriven;
@@ -711,6 +704,9 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             else         { inPeakR = juce::jmax (inPeakR, inAbs); outPeakR = juce::jmax (outPeakR, outAbs); }
         }
     }
+
+    if (! std::isfinite (gainEnv[0] + gainEnv[1]))
+        resetState();
 
     // ── ISP Protection ────────────────────────────────────────────────────
     // Detects intersample peaks using 4-point cubic interpolation between
@@ -784,7 +780,7 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     gainReductionDb.store (totalSamples > 0 ? grAccum / totalSamples : 0.0f);
 
     // Rolling LUFS (~400ms integration)
-    constexpr int lufsIntegrationSamples = 17640;
+    const int lufsIntegrationSamples = juce::roundToInt (0.4 * currentSampleRate) * juce::jmax (1, numChannels);
     if (rmsCount >= lufsIntegrationSamples)
     {
         const float rmsIn  = std::sqrt (rmsAccum    / static_cast<float> (rmsCount));

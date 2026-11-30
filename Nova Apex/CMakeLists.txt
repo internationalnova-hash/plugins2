@@ -11,7 +11,7 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "" FORCE)
 endif()
 
-project(NovaApex VERSION 1.0.0)
+project(NovaApex VERSION 1.0.1)
 
 # JUCE setup using FetchContent
 include(FetchContent)
@@ -161,3 +161,20 @@ nova_license_enable(NovaApex)
 # Windows: WebView2 (Edge) backend for the WebView UI (no-op on macOS)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/cmake/NovaWindows.cmake)
 nova_windows_webview2(NovaApex)
+
+# ── Limiter audit: true peak, THD, latency on a real mix ──
+juce_add_console_app(NovaApexAudit
+    COMPANY_NAME "International Nova"
+    BUNDLE_ID "com.internationalnova.novaapex.audit"
+    VERSION ${PROJECT_VERSION}
+)
+target_sources(NovaApexAudit PRIVATE Tests/ApexAudit.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NovaApexAudit PRIVATE Source)
+target_link_libraries(NovaApexAudit PRIVATE
+    NovaApex_WebUI
+    juce::juce_audio_basics juce::juce_audio_devices juce::juce_audio_formats juce::juce_audio_processors
+    juce::juce_audio_utils juce::juce_core juce::juce_data_structures juce::juce_dsp juce::juce_events
+    juce::juce_graphics juce::juce_gui_basics juce::juce_gui_extra juce::juce_recommended_config_flags)
+juce_generate_juce_header(NovaApexAudit)
+target_compile_definitions(NovaApexAudit PRIVATE JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JucePlugin_Name="NovaApexAudit")
+nova_license_test_target(NovaApexAudit)

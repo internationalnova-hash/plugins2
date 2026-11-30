@@ -95,6 +95,31 @@ private:
     std::array<std::vector<float>, 2> preLimitBuf;
     std::array<int, 2>                preLimitWritePos { 0, 0 };
 
+    // Sliding minimum of the gain target over the lookahead window (monotonic queue, O(1))
+    struct MinHold
+    {
+        std::vector<float> value = std::vector<float> (kMaxLookaheadSamples + 2, 1.0f);
+        std::vector<long long> index = std::vector<long long> (kMaxLookaheadSamples + 2, 0);
+        int head = 0, tail = 0;   // ring of [head, tail)
+        long long counter = 0;
+        static constexpr int cap = kMaxLookaheadSamples + 2;
+
+        void reset() noexcept { head = tail = 0; counter = 0; }
+        float push (float v, int window) noexcept
+        {
+            while (tail != head && value[(size_t) ((tail - 1 + cap) % cap)] >= v)
+                tail = (tail - 1 + cap) % cap;
+            value[(size_t) tail] = v; index[(size_t) tail] = counter;
+            tail = (tail + 1) % cap;
+            while (index[(size_t) head] <= counter - window)
+                head = (head + 1) % cap;
+            ++counter;
+            return value[(size_t) head];
+        }
+    };
+    std::array<MinHold, 2> minHold;
+    int reportedLatency { -1 };
+
     // Gain envelope (per channel; channel 0 used when linked)
     std::array<float, 2> gainEnv { 1.0f, 1.0f };
 
