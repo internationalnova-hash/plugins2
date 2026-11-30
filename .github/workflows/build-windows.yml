@@ -28,6 +28,18 @@ concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
 
+# Authenticode signing: Azure Artifact Signing, certificate profile "nova-public"
+# (Public Trust, publisher "giovanni nova"). The jobs that sign run in the GitHub
+# environment "signing" and log in to Azure with OIDC (no stored secret) as the
+# app registration "nova-github-signing", which only has the Certificate Profile
+# Signer role on the signing account. These ids are not secrets.
+env:
+  AZURE_TENANT_ID: 4d5f22d3-ebf3-4596-96f1-ff478e30f8fe
+  AZURE_CLIENT_ID: 9cea71bd-cd84-432f-ab07-b82fc9833690
+  SIGNING_ENDPOINT: https://eus.codesigning.azure.net/
+  SIGNING_ACCOUNT: internationalnovasigning
+  SIGNING_PROFILE: nova-public
+
 jobs:
   setup:
     runs-on: ubuntu-latest
@@ -97,6 +109,10 @@ jobs:
     if: needs.setup.outputs.count != '0'
     runs-on: windows-latest
     timeout-minutes: 90
+    environment: signing
+    permissions:
+      id-token: write
+      contents: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
@@ -154,6 +170,29 @@ jobs:
           "$product|$version|${{ matrix.bundle }}" | Out-File -Encoding utf8 "$stage/info.txt"
           Write-Host "$product $version staged"
 
+      - name: Azure login (OIDC, for code signing)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Sign plugin binaries (VST3 + Standalone)
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ env.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ env.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ env.SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\stage\${{ matrix.id }}
+          files-folder-filter: exe,vst3
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+
       - name: Installer
         shell: pwsh
         run: |
@@ -161,6 +200,30 @@ jobs:
             choco install innosetup -y --no-progress
           }
           ./_shared/installer/windows/make_installer.ps1 -StageRoot stage -Ids ${{ matrix.id }} -OutFile "out/${{ matrix.id }}.exe"
+
+      - name: Sign installer
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ env.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ env.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ env.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\out\${{ matrix.id }}.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+
+      - name: Verify signatures
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Recurse "stage/${{ matrix.id }}" -Include *.exe, *.vst3 -File) + (Get-Item "out/${{ matrix.id }}.exe")
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            Write-Host "$($sig.Status)  $($sig.SignerCertificate.Subject)  $($f.Name)"
+            if ($sig.Status -ne 'Valid') { throw "not signed: $($f.FullName)" }
+          }
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
@@ -181,6 +244,10 @@ jobs:
     needs: [setup, build]
     if: needs.setup.outputs.all == 'true'
     runs-on: windows-latest
+    environment: signing
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -202,6 +269,34 @@ jobs:
           if ($missing) { throw "missing from stage: $($missing -join ', ')" }
           ./_shared/installer/windows/make_installer.ps1 -StageRoot stage -Ids $ids -OutFile out/all-access.exe `
             -Title "Nova All Access" -AppId "com.internationalnova.allaccess" -Version (Get-Date -Format "yyyy.MM.dd")
+
+      - name: Azure login (OIDC, for code signing)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Sign All Access installer
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ env.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ env.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ env.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\out\all-access.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+
+      - name: Verify signature
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature out/all-access.exe
+          Write-Host "$($sig.Status)  $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw "All Access installer not signed" }
 
       - name: Upload All Access installer
         uses: actions/upload-artifact@v4
