@@ -145,6 +145,8 @@ NovaApexAudioProcessor::NovaApexAudioProcessor()
         buf.assign (kMaxLookaheadSamples, 0.0f);
     for (auto& buf : preLimitBuf)
         buf.assign (kMaxLookaheadSamples, 0.0f);
+    for (auto& buf : bypassRing)
+        buf.assign (kMaxLookaheadSamples + 2048, 0.0f);   // lookahead + oversampling latency
 }
 
 NovaApexAudioProcessor::~NovaApexAudioProcessor() = default;
@@ -232,6 +234,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout NovaApexAudioProcessor::crea
     layout.add (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { safeModeId, 1 }, "Safe Mode", false));
 
+    layout.add (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "bypass", 1 }, "Bypass", false));
+
     return layout;
 }
 
@@ -302,8 +307,13 @@ void NovaApexAudioProcessor::resetState() noexcept
     novaGuardAccum    = 0.0f;
     adaptiveReleaseMul = 1.0f;
     rmsAccum    = 0.0f;
+    rmsAccumDry = 0.0f;
     rmsAccumOut = 0.0f;
     rmsCount    = 0;
+    for (auto& buf : bypassRing) std::fill (buf.begin(), buf.end(), 0.0f);
+    bypassWrite = 0;
+    bypassMix   = apvts.getRawParameterValue ("bypass")->load() > 0.5f ? 1.0f : 0.0f;
+    matchGainLin = 1.0f;
     tpHold      = 0.0f;
     inputPeakHoldL = inputPeakHoldR = 0.0f;
     outputPeakHoldL = outputPeakHoldR = 0.0f;
@@ -514,6 +524,14 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         oversampler->initProcessing (static_cast<size_t> (currentBlockSize));
     }
 
+    // Keep the untouched input for Bypass and Match level
+    bypassDry.setSize (numChannels, numSamples, false, false, true);
+    for (int ch = 0; ch < numChannels; ++ch)
+        bypassDry.copyFrom (ch, 0, buffer, ch, 0, numSamples);
+    for (int ch = 0; ch < numChannels; ++ch)
+        for (int i = 0; i < numSamples; ++i)
+            rmsAccumDry += bypassDry.getSample (ch, i) * bypassDry.getSample (ch, i);
+
     // ── Drive stage with oversampling ──────────────────────────────────
     // Only run oversampled path when drive is active or Analog style
     const bool needsOversample = osChoice > 0;   // always, so latency doesn't jump when Drive moves
@@ -705,6 +723,41 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
     }
 
+    // ── Match level: turn the output down to the input's loudness (fair A/B) ──
+    {
+        const float target = smartLoudnessMode.load() ? dbToLinear (juce::jlimit (-24.0f, 24.0f, -smartMatchGain.load())) : 1.0f;
+        const float k = 1.0f - std::exp (-1.0f / (0.05f * static_cast<float> (currentSampleRate)));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            matchGainLin += k * (target - matchGainLin);
+            for (int ch = 0; ch < numChannels; ++ch)
+                buffer.setSample (ch, i, buffer.getSample (ch, i) * matchGainLin);
+        }
+    }
+
+    // ── Bypass: delayed dry signal (same latency), 20 ms crossfade ──
+    {
+        const bool bypassOn = apvts.getRawParameterValue ("bypass")->load() > 0.5f;
+        const int ringSize = static_cast<int> (bypassRing[0].size());
+        const int delay = juce::jlimit (0, ringSize - 1, reportedLatency);
+        const float step = 1.0f / (0.02f * static_cast<float> (currentSampleRate));
+        {
+            for (int i = 0; i < numSamples; ++i)
+            {
+                bypassMix = bypassOn ? juce::jmin (1.0f, bypassMix + step) : juce::jmax (0.0f, bypassMix - step);
+                const int readPos = (bypassWrite - delay + ringSize) % ringSize;
+                for (int ch = 0; ch < numChannels; ++ch)
+                {
+                    bypassRing[(size_t) ch][(size_t) bypassWrite] = bypassDry.getSample (ch, i);
+                    const float dryDelayed = bypassRing[(size_t) ch][(size_t) readPos];
+                    if (bypassMix > 0.0f)
+                        buffer.setSample (ch, i, buffer.getSample (ch, i) * (1.0f - bypassMix) + dryDelayed * bypassMix);
+                }
+                bypassWrite = (bypassWrite + 1) % ringSize;
+            }
+        }
+    }
+
     if (! std::isfinite (gainEnv[0] + gainEnv[1]))
         resetState();
 
@@ -783,7 +836,7 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int lufsIntegrationSamples = juce::roundToInt (0.4 * currentSampleRate) * juce::jmax (1, numChannels);
     if (rmsCount >= lufsIntegrationSamples)
     {
-        const float rmsIn  = std::sqrt (rmsAccum    / static_cast<float> (rmsCount));
+        const float rmsIn  = std::sqrt (rmsAccumDry / static_cast<float> (rmsCount));   // before Gain, so Match compares to what came in
         const float rmsOut = std::sqrt (rmsAccumOut / static_cast<float> (rmsCount));
         const float lufs   = linearToDb (rmsOut) - 0.691f;
         lufsEstimate.store (lufs);
@@ -795,6 +848,7 @@ void NovaApexAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
         tpHold      = 0.0f;
         rmsAccum    = 0.0f;
+        rmsAccumDry = 0.0f;
         rmsAccumOut = 0.0f;
         rmsCount    = 0;
     }

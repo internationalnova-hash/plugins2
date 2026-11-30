@@ -26,6 +26,7 @@ NovaApexAudioProcessorEditor::NovaApexAudioProcessorEditor (NovaApexAudioProcess
     ispProtectAttachment        = std::make_unique<juce::WebSliderParameterAttachment> (*processorRef.apvts.getParameter (ParameterIDs::ispProtect),        ispProtectRelay,        nullptr);
     smartReleaseAttachment      = std::make_unique<juce::WebSliderParameterAttachment> (*processorRef.apvts.getParameter (ParameterIDs::smartRelease),      smartReleaseRelay,      nullptr);
     safeModeAttachment          = std::make_unique<juce::WebSliderParameterAttachment> (*processorRef.apvts.getParameter (ParameterIDs::safeMode),          safeModeRelay,          nullptr);
+    bypassAttachment            = std::make_unique<juce::WebSliderParameterAttachment> (*processorRef.apvts.getParameter (ParameterIDs::bypass),            bypassRelay,            nullptr);
 
     addAndMakeVisible (*webView);
 
@@ -140,7 +141,8 @@ juce::WebBrowserComponent::Options NovaApexAudioProcessorEditor::createWebOption
                      .withOptionsFrom (editor.loudnessTargetRelay)
                      .withOptionsFrom (editor.ispProtectRelay)
                      .withOptionsFrom (editor.smartReleaseRelay)
-                     .withOptionsFrom (editor.safeModeRelay);
+                     .withOptionsFrom (editor.safeModeRelay)
+                     .withOptionsFrom (editor.bypassRelay);
 
     return options;
 }

@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nova Apex — UI mockup</title>
+<style>
+  :root {
+    --bg: #0c0d10; --panel: #111216; --panel2: #15161b; --line: #1f2128; --line2: #2a2c35;
+    --text: #e6e7ec; --dim: #7d808c; --faint: #4b4e59;
+    --accent: #9c7dff; --accent2: #c3b0ff; --gr: #e0727c; --ok: #5fc4a0; --warn: #e8b85c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #060709; color: var(--text); font-family: "SF Pro Text", -apple-system, "Helvetica Neue", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; padding: 24px; user-select: none; }
+  button { font-family: inherit; cursor: pointer; }
+  .num { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .cap { font-size: 9.5px; letter-spacing: .18em; color: var(--faint); font-weight: 600; text-transform: uppercase; }
+
+  .plugin { width: 1000px; height: 625px; margin: 0 auto; background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; overflow: hidden;
+            display: grid; grid-template-rows: 44px 1fr 196px 38px; }
+
+  /* ── Top bar ── */
+  .top { display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .logo { font-weight: 600; letter-spacing: .32em; font-size: 11px; }
+  .logo span { color: var(--accent); }
+  .vsep { width: 1px; height: 20px; background: var(--line2); }
+  .preset { display: flex; align-items: center; gap: 4px; }
+  .arrow { width: 22px; height: 24px; border: 1px solid var(--line2); border-radius: 3px; background: transparent; color: var(--dim); font-size: 11px; }
+  .dd { height: 24px; min-width: 190px; border: 1px solid var(--line2); border-radius: 3px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; font-size: 11.5px; }
+  .dd::after { content: ""; width: 5px; height: 5px; border-right: 1.2px solid var(--dim); border-bottom: 1.2px solid var(--dim); transform: rotate(45deg) translateY(-2px); }
+  .ab { display: flex; border: 1px solid var(--line2); border-radius: 3px; overflow: hidden; }
+  .ab button { border: 0; background: transparent; color: var(--dim); font-size: 11px; font-weight: 600; width: 26px; height: 22px; }
+  .ab button.on { background: #1d1f26; color: var(--text); }
+  .spacer { flex: 1; }
+  .pill { height: 24px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 3px; background: transparent; color: var(--dim); font-size: 11px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+  .pill.on { color: var(--accent2); border-color: rgba(156,125,255,.5); background: rgba(156,125,255,.08); }
+  .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .power { width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(156,125,255,.6); background: rgba(156,125,255,.12); color: var(--accent2); display: grid; place-items: center; }
+
+  /* ── Main: history + meters + loudness ── */
+  .main { display: grid; grid-template-columns: 1fr 92px 196px; min-height: 0; border-bottom: 1px solid var(--line); }
+  .hist { position: relative; border-right: 1px solid var(--line); background: linear-gradient(#0d0e12, #0b0c0f); }
+  .hist canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .legend { position: absolute; left: 12px; top: 10px; display: flex; gap: 14px; font-size: 10px; color: var(--dim); }
+  .legend i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin-right: 5px; }
+  .ceil-tag { position: absolute; right: 10px; font-size: 9.5px; color: var(--accent2); }
+  .hist .grscale { position: absolute; right: 10px; bottom: 8px; font-size: 9px; color: var(--faint); text-align: right; line-height: 1.5; }
+
+  .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 30px 10px 26px; border-right: 1px solid var(--line); position: relative; }
+  .mcol { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .mlabel { font-size: 9px; letter-spacing: .14em; color: var(--faint); font-weight: 600; position: absolute; top: 10px; }
+  .bars { flex: 1; display: flex; gap: 3px; width: 100%; justify-content: center; }
+  .bar { width: 8px; height: 100%; background: #16171c; border-radius: 2px; position: relative; overflow: hidden; }
+  .bar .fill { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, #6c55c9, var(--accent) 70%, var(--accent2)); border-radius: 2px; }
+  .bar .peak { position: absolute; left: 0; right: 0; height: 2px; background: var(--text); }
+  .bar.gr .fill { top: 0; bottom: auto; background: linear-gradient(to bottom, var(--gr), #a24852); }
+  .mval { font-size: 10px; color: var(--dim); }
+
+  .loud { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); }
+  .lufs-big { display: flex; align-items: baseline; gap: 6px; }
+  .lufs-big .v { font-size: 34px; font-weight: 300; letter-spacing: -.02em; }
+  .lufs-big .u { font-size: 11px; color: var(--dim); }
+  .target { height: 6px; background: #1a1b21; border-radius: 3px; position: relative; }
+  .target .zone { position: absolute; top: 0; bottom: 0; background: rgba(95,196,160,.25); border-radius: 3px; }
+  .target .needle { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ok); }
+  .trow { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); }
+  .trow b { color: var(--ok); font-weight: 500; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .stat .k { font-size: 9px; letter-spacing: .14em; color: var(--faint); font-weight: 600; }
+  .stat .v { font-size: 15px; margin-top: 2px; }
+  .stat .v small { font-size: 10px; color: var(--dim); margin-left: 3px; }
+  .stat.warn .v { color: var(--warn); }
+  .targets { display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { font-size: 9.5px; padding: 3px 6px; border: 1px solid var(--line2); border-radius: 3px; color: var(--dim); }
+  .chip.on { color: var(--ok); border-color: rgba(95,196,160,.5); }
+
+  /* ── Control deck ── */
+  .deck { display: grid; grid-template-columns: 250px 1fr 250px; background: var(--panel2); border-bottom: 1px solid var(--line); }
+  .group { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .group + .group { border-left: 1px solid var(--line); }
+  .knobs { display: flex; justify-content: space-around; align-items: flex-end; flex: 1; }
+  .knob { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .knob svg { display: block; }
+  .knob .name { font-size: 10px; letter-spacing: .14em; color: var(--dim); font-weight: 600; }
+  .knob .val { font-size: 11px; color: var(--text); }
+  .knob.hero .val { font-size: 13px; }
+  .styles { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid var(--line2); border-radius: 4px; overflow: hidden; }
+  .styles button { border: 0; border-left: 1px solid var(--line2); background: transparent; color: var(--dim); font-size: 11px; font-weight: 500; height: 28px; }
+  .styles button:first-child { border-left: 0; }
+  .styles button.on { color: var(--text); background: rgba(156,125,255,.16); box-shadow: inset 0 -2px 0 var(--accent); }
+  .styledesc { font-size: 10.5px; color: var(--dim); text-align: center; }
+  .styledesc b { color: var(--text); font-weight: 500; }
+
+  /* ── Footer: advanced ── */
+  .foot { display: flex; align-items: center; gap: 12px; white-space: nowrap; padding: 0 14px; background: var(--panel); font-size: 10.5px; color: var(--dim); }
+  .mini { display: flex; align-items: center; gap: 7px; }
+  .mini .slider { width: 52px; height: 4px; background: #1d1f26; border-radius: 2px; position: relative; }
+  .mini .slider .f { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 2px; }
+  .mini .slider .h { position: absolute; top: -4px; width: 10px; height: 12px; border-radius: 2px; background: var(--text); }
+  .seg { display: flex; border: 1px solid var(--line2); border-radius: 3px; overflow: hidden; }
+  .seg span { padding: 3px 6px; font-size: 10px; border-left: 1px solid var(--line2); }
+  .seg span:first-child { border-left: 0; }
+  .seg span.on { color: var(--text); background: #1d1f26; }
+  .tog { display: flex; align-items: center; gap: 6px; }
+  .tog .sw { width: 22px; height: 12px; border-radius: 6px; background: #23252d; position: relative; }
+  .tog .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .tog.on .sw { background: rgba(156,125,255,.45); }
+  .tog.on .sw::after { left: 12px; background: var(--accent2); }
+  .tog.on { color: var(--text); }
+  .guard { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--ok); }
+  .guard .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+
+  .note { width: 1000px; margin: 18px auto 0; font-size: 12px; color: var(--dim); line-height: 1.6; }
+  .note b { color: var(--text); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="plugin">
+  <!-- TOP BAR -->
+  <div class="top">
+    <div class="logo">NOVA <span>APEX</span></div>
+    <div class="vsep"></div>
+    <div class="preset">
+      <button class="arrow">‹</button>
+      <div class="dd">Competitive Loud</div>
+      <button class="arrow">›</button>
+    </div>
+    <div class="ab"><button class="on">A</button><button>B</button></div>
+    <div class="spacer"></div>
+    <button class="pill on"><span class="dot"></span>Match level</button>
+    <button class="pill">Delta</button>
+    <div class="vsep"></div>
+    <button class="power" title="Bypass">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6 1.5v4"/><path d="M3.3 3.2a4 4 0 1 0 5.4 0"/></svg>
+    </button>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="hist">
+      <canvas id="hist"></canvas>
+      <div class="legend">
+        <span><i style="background:#3a3d48"></i>Input</span>
+        <span><i style="background:var(--accent)"></i>Output</span>
+        <span><i style="background:var(--gr)"></i>Gain reduction</span>
+      </div>
+      <div class="ceil-tag num" id="ceilTag">Ceiling −0.10 dBTP</div>
+      <div class="grscale num">0<br>−3<br>−6<br>−9 dB</div>
+    </div>
+
+    <div class="meters">
+      <div class="mcol"><span class="mlabel" style="left:12px">IN</span>
+        <div class="bars"><div class="bar"><div class="fill" style="height:78%"></div><div class="peak" style="bottom:84%"></div></div><div class="bar"><div class="fill" style="height:74%"></div><div class="peak" style="bottom:81%"></div></div></div>
+        <div class="mval num">+2.4</div></div>
+      <div class="mcol"><span class="mlabel" style="left:37px">GR</span>
+        <div class="bars"><div class="bar gr"><div class="fill" style="height:34%"></div></div></div>
+        <div class="mval num" style="color:var(--gr)">−3.8</div></div>
+      <div class="mcol"><span class="mlabel" style="left:62px">OUT</span>
+        <div class="bars"><div class="bar"><div class="fill" style="height:88%"></div><div class="peak" style="bottom:89%"></div></div><div class="bar"><div class="fill" style="height:86%"></div><div class="peak" style="bottom:89%"></div></div></div>
+        <div class="mval num">−0.1</div></div>
+    </div>
+
+    <div class="loud">
+      <div>
+        <div class="cap">Integrated</div>
+        <div class="lufs-big"><span class="v num">−9.2</span><span class="u">LUFS</span></div>
+      </div>
+      <div>
+        <div class="target"><div class="zone" style="left:52%;width:16%"></div><div class="needle" style="left:58%"></div></div>
+        <div class="trow" style="margin-top:6px"><span>Target −9 LUFS</span><b>On target</b></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="k">SHORT-TERM</div><div class="v num">−8.7<small>LUFS</small></div></div>
+        <div class="stat"><div class="k">TRUE PEAK</div><div class="v num">−0.12<small>dBTP</small></div></div>
+        <div class="stat"><div class="k">RANGE</div><div class="v num">5.4<small>LU</small></div></div>
+        <div class="stat warn"><div class="k">PLR</div><div class="v num">9.1<small>dB</small></div></div>
+      </div>
+      <div class="targets">
+        <span class="chip">Spotify −14</span><span class="chip">Apple −16</span><span class="chip">YouTube −14</span><span class="chip on">Club −9</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROL DECK -->
+  <div class="deck">
+    <div class="group">
+      <div class="cap">Push</div>
+      <div class="knobs">
+        <div class="knob hero" data-k="0.68" data-size="66"><svg></svg><span class="name">GAIN</span><span class="val num">+6.0 dB</span></div>
+        <div class="knob" data-k="0.2" data-size="50"><svg></svg><span class="name">DRIVE</span><span class="val num">2.0</span></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="cap" style="text-align:center">Style</div>
+      <div class="styles">
+        <button>Clean</button><button>Punch</button><button>Smooth</button><button class="on">Loud</button><button>Analog</button><button>Master</button>
+      </div>
+      <div class="styledesc"><b>Loud</b> — fast and firm, for modern pop, hip-hop and EDM</div>
+      <div class="knobs" style="gap:22px; justify-content:center">
+        <div class="knob" data-k="0.16" data-size="46"><svg></svg><span class="name">LOOKAHEAD</span><span class="val num">3.0 ms</span></div>
+        <div class="knob" data-k="0.08" data-size="46"><svg></svg><span class="name">ATTACK</span><span class="val num">0.3 ms</span></div>
+        <div class="knob" data-k="0.34" data-size="46"><svg></svg><span class="name">RELEASE</span><span class="val num">60 ms</span></div>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="cap" style="text-align:right">Output</div>
+      <div class="knobs">
+        <div class="knob" data-k="0.5" data-size="50"><svg></svg><span class="name">LOUDNESS</span><span class="val num">0.0 dB</span></div>
+        <div class="knob hero" data-k="0.97" data-size="66"><svg></svg><span class="name">CEILING</span><span class="val num">−0.10 dBTP</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER: advanced -->
+  <div class="foot">
+    <div class="mini">Transient<div class="slider"><div class="f" style="width:40%"></div><div class="h" style="left:36%"></div></div><span class="num">40%</span></div>
+    <div class="mini">Low end<div class="slider"><div class="f" style="width:40%"></div><div class="h" style="left:36%"></div></div><span class="num">40%</span></div>
+    <div class="mini">Link<div class="slider"><div class="f" style="width:100%"></div><div class="h" style="left:90%"></div></div><span class="num">100%</span></div>
+    <div class="mini">OS<div class="seg"><span>1×</span><span>2×</span><span>4×</span><span class="on">8×</span></div></div>
+    <div class="mini">Dither<div class="seg"><span class="on">Off</span><span>16</span><span>24</span></div></div>
+    <div class="tog on"><div class="sw"></div>True peak</div>
+    <div class="tog on"><div class="sw"></div>Smart release</div>
+    <div class="tog"><div class="sw"></div>Safe</div>
+    <div class="guard"><span class="dot"></span>Nova Guard</div>
+  </div>
+</div>
+
+<div class="note">
+  <b>Mockup only — not wired to the plugin.</b> Same controls as today, reorganised: the history display gets the full width,
+  <b>Gain</b> and <b>Ceiling</b> are the two big knobs either side of the deck (push in on the left, what comes out on the right),
+  <b>Style</b> sits in the centre with a one-line description and the timing knobs under it, and loudness targets (Spotify / Apple / YouTube / Club)
+  become one-click chips next to the LUFS readout. Advanced settings live in one quiet footer row.
+</div>
+
+<script>
+  // Knobs: 270° arc in the Nova purple
+  document.querySelectorAll(".knob").forEach(k => {
+    const s = +k.dataset.size, v = +k.dataset.k, r = s / 2 - 5, cx = s / 2, cy = s / 2;
+    const a0 = Math.PI * 0.75, a1 = a0 + Math.PI * 1.5 * v, aEnd = a0 + Math.PI * 1.5;
+    const pt = a => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    const arc = (from, to) => { const [x0, y0] = pt(from), [x1, y1] = pt(to); return `M${x0} ${y0} A${r} ${r} 0 ${to - from > Math.PI ? 1 : 0} 1 ${x1} ${y1}`; };
+    const [ix, iy] = [cx + (r - 9) * Math.cos(a1), cy + (r - 9) * Math.sin(a1)];
+    const svg = k.querySelector("svg");
+    svg.setAttribute("width", s); svg.setAttribute("height", s);
+    svg.innerHTML = `
+      <path d="${arc(a0, aEnd)}" stroke="#23252d" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <path d="${arc(a0, a1)}" stroke="#9c7dff" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <circle cx="${cx}" cy="${cy}" r="${r - 6}" fill="#1a1b21" stroke="#2a2c35"/>
+      <line x1="${cx}" y1="${cy}" x2="${ix}" y2="${iy}" stroke="#e6e7ec" stroke-width="2" stroke-linecap="round"/>`;
+  });
+
+  // History display with plausible fake data
+  const c = document.getElementById("hist"), ctx = c.getContext("2d");
+  const W = c.clientWidth, H = c.clientHeight, dpr = window.devicePixelRatio || 1;
+  c.width = W * dpr; c.height = H * dpr; ctx.scale(dpr, dpr);
+  const ceilY = 34; document.getElementById("ceilTag").style.top = (ceilY - 14) + "px";
+  // grid
+  ctx.strokeStyle = "#16171c"; ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += W / 8) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  // ceiling line
+  ctx.strokeStyle = "rgba(195,176,255,.55)"; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(0, ceilY); ctx.lineTo(W, ceilY); ctx.stroke(); ctx.setLineDash([]);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const N = Math.floor(W / 2), inp = [], out = [], gr = [];
+  for (let i = 0; i < N; i++) {
+    const beat = Math.pow(Math.max(0, Math.sin(i / N * Math.PI * 16)), 6);
+    const body = 0.55 + 0.12 * Math.sin(i / 23) + 0.08 * rnd();
+    const lvl = Math.min(1.25, body + beat * 0.55);
+    inp.push(lvl);
+    const o = Math.min(0.97, lvl);
+    out.push(o * (0.98 + 0.02 * rnd()));
+    gr.push(Math.max(0, lvl - 0.97) * 1.6 + beat * 0.05);
+  }
+  const yOf = v => H - 18 - v * (H - 18 - ceilY) / 0.97;
+  const fill = (arr, color) => {
+    ctx.beginPath(); ctx.moveTo(0, H);
+    arr.forEach((v, i) => ctx.lineTo(i * 2, yOf(v)));
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+  };
+  fill(inp, "#262830");
+  const g = ctx.createLinearGradient(0, ceilY, 0, H);
+  g.addColorStop(0, "rgba(156,125,255,.55)"); g.addColorStop(1, "rgba(156,125,255,.06)");
+  fill(out, g);
+  ctx.beginPath(); out.forEach((v, i) => i ? ctx.lineTo(i * 2, yOf(v)) : ctx.moveTo(0, yOf(v)));
+  ctx.strokeStyle = "#b9a4ff"; ctx.lineWidth = 1.2; ctx.stroke();
+  // gain reduction hanging from the top
+  ctx.beginPath(); ctx.moveTo(0, 0);
+  gr.forEach((v, i) => ctx.lineTo(i * 2, v * 90));
+  ctx.lineTo(W, 0); ctx.closePath(); ctx.fillStyle = "rgba(224,114,124,.35)"; ctx.fill();
+  ctx.beginPath(); gr.forEach((v, i) => i ? ctx.lineTo(i * 2, v * 90) : ctx.moveTo(0, v * 90));
+  ctx.strokeStyle = "#e0727c"; ctx.lineWidth = 1.2; ctx.stroke();
+</script>
+</body>
+</html>

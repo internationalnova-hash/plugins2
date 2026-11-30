@@ -186,5 +186,26 @@ int main (int argc, char** argv)
                 { os.release(); std::unique_ptr<juce::AudioFormatWriter> wr (w); wr->writeFromAudioSampleBuffer (r.out, 0, r.out.getNumSamples()); }
         }
     }
+    // Bypass: output must be the input, delayed by exactly the reported latency
+    {
+        NovaApexAudioProcessor p;
+        p.setPlayConfigDetails (2, 2, sr, 512);
+        set (p, "gain", 12.0f);
+        set (p, "bypass", 1.0f);
+        p.prepareToPlay (sr, 512);
+        juce::AudioBuffer<float> out; out.makeCopyOf (mix);
+        juce::MidiBuffer m;
+        for (int pos = 0; pos < out.getNumSamples(); pos += 512)
+        {
+            const int n = juce::jmin (512, out.getNumSamples() - pos);
+            juce::AudioBuffer<float> blk (out.getArrayOfWritePointers(), 2, pos, n);
+            p.processBlock (blk, m);
+        }
+        const int L = p.getLatencySamples();
+        double err = 0;
+        for (int i = L; i < out.getNumSamples(); ++i)
+            err = juce::jmax (err, (double) std::abs (out.getSample (0, i) - mix.getSample (0, i - L)));
+        std::printf ("\nBypass (Gain +12 set): latency %d, max difference from delayed input %.2e\n", L, err);
+    }
     return 0;
 }

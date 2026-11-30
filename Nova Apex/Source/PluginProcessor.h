@@ -29,6 +29,7 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override;
+    juce::AudioProcessorParameter* getBypassParameter() const override { return apvts.getParameter ("bypass"); }
 
     const juce::String getName() const override;
     bool acceptsMidi() const override;
@@ -119,6 +120,16 @@ private:
     };
     std::array<MinHold, 2> minHold;
     int reportedLatency { -1 };
+
+    // Bypass: the dry input, delayed by the plugin's latency, crossfaded in
+    juce::AudioBuffer<float> bypassDry;
+    std::array<std::vector<float>, 2> bypassRing;
+    int bypassWrite { 0 };
+    float bypassMix { 0.0f };
+
+    // Match level: pre-gain input loudness, and the smoothed matching gain
+    float rmsAccumDry { 0.0f };
+    float matchGainLin { 1.0f };
 
     // Gain envelope (per channel; channel 0 used when linked)
     std::array<float, 2> gainEnv { 1.0f, 1.0f };

@@ -38,6 +38,7 @@ private:
     juce::WebSliderRelay ispProtectRelay        { ParameterIDs::ispProtect };
     juce::WebSliderRelay smartReleaseRelay      { ParameterIDs::smartRelease };
     juce::WebSliderRelay safeModeRelay          { ParameterIDs::safeMode };
+    juce::WebSliderRelay bypassRelay            { ParameterIDs::bypass };
 
     struct SinglePageBrowser : juce::WebBrowserComponent
     {
@@ -68,6 +69,7 @@ private:
     std::unique_ptr<juce::WebSliderParameterAttachment> ispProtectAttachment;
     std::unique_ptr<juce::WebSliderParameterAttachment> smartReleaseAttachment;
     std::unique_ptr<juce::WebSliderParameterAttachment> safeModeAttachment;
+    std::unique_ptr<juce::WebSliderParameterAttachment> bypassAttachment;
 
     std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& url);
     static juce::WebBrowserComponent::Options createWebOptions (NovaApexAudioProcessorEditor& editor);

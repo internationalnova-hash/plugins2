@@ -19,4 +19,5 @@ namespace ParameterIDs
     inline constexpr char ispProtect[]        = "ispProtect";
     inline constexpr char smartRelease[]      = "smartRelease";
     inline constexpr char safeMode[]          = "safeMode";
+    inline constexpr char bypass[]            = "bypass";
 }

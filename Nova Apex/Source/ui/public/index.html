@@ -1,2107 +1,628 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nova Apex</title>
-  <style>
-    :root {
-      --bg:        #070809;
-      --panel:     #0C0D0F;
-      --panel-hi:  #111315;
-      --gold:      #D6B06A;
-      --gold-lt:   #F0D090;
-      --gold-dim:  #8A7040;
-      --gold-edge: rgba(214,176,106,0.22);
-      --white:     #EEEAE4;
-      --edge:      rgba(214,176,106,0.22);
-      --edge-hi:   rgba(214,176,106,0.42);
-      --red:       #B83030;
-      --red-dim:   rgba(184,48,48,0.18);
-      --green:     #44C870;
-      --text-dim:  #607080;
-      --inset:     inset 0 1px 0 rgba(255,255,255,0.04), inset 0 -1px 0 rgba(0,0,0,0.4);
-    }
+<meta charset="utf-8">
+<title>Nova Apex</title>
+<style>
+  :root {
+    --bg: #0c0d10; --panel: #111216; --panel2: #15161b; --line: #1f2128; --line2: #2a2c35;
+    --text: #e6e7ec; --dim: #7d808c; --faint: #4b4e59;
+    --accent: #9c7dff; --accent2: #c3b0ff; --gr: #e0727c; --ok: #5fc4a0; --warn: #e8b85c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
+  body { color: var(--text); font-family: "SF Pro Text", -apple-system, "Helvetica Neue", "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; }
+  button { font-family: inherit; cursor: pointer; }
+  .num { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  .cap { font-size: 9.5px; letter-spacing: .18em; color: var(--faint); font-weight: 600; text-transform: uppercase; }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+  #stage { position: absolute; left: 0; top: 0; width: 1000px; height: 625px; transform-origin: 0 0; }
+  .plugin { width: 1000px; height: 625px; background: var(--bg); display: grid; grid-template-rows: 44px 1fr 196px 38px; }
 
-    html, body {
-      width: 1000px; height: 625px; overflow: hidden;
-      background: var(--bg);
-      color: var(--gold);
-      font-family: "Avenir Next", "Segoe UI", sans-serif;
-      -webkit-font-smoothing: antialiased;
-      margin: 0; padding: 0;
-    }
+  /* Top bar */
+  .top { display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .logo { font-weight: 600; letter-spacing: .32em; font-size: 11px; }
+  .logo span { color: var(--accent); }
+  .vsep { width: 1px; height: 20px; background: var(--line2); }
+  .preset { display: flex; align-items: center; gap: 4px; position: relative; }
+  .arrow { width: 22px; height: 24px; border: 1px solid var(--line2); border-radius: 3px; background: transparent; color: var(--dim); font-size: 12px; }
+  .arrow:hover, .pill:hover, .ab button:hover { color: var(--text); }
+  .dd { height: 24px; min-width: 190px; border: 1px solid var(--line2); border-radius: 3px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px; font-size: 11.5px; cursor: pointer; background: transparent; color: var(--text); }
+  .dd::after { content: ""; width: 5px; height: 5px; border-right: 1.2px solid var(--dim); border-bottom: 1.2px solid var(--dim); transform: rotate(45deg) translateY(-2px); }
+  .menu { position: absolute; top: 28px; left: 26px; width: 260px; background: #17181e; border: 1px solid var(--line2); border-radius: 4px; padding: 4px; z-index: 20; display: none; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+  .menu.open { display: block; }
+  .menu div { padding: 6px 8px; border-radius: 3px; font-size: 11.5px; cursor: pointer; }
+  .menu div small { display: block; color: var(--dim); font-size: 10px; margin-top: 1px; }
+  .menu div:hover { background: rgba(156,125,255,.14); }
+  .ab { display: flex; border: 1px solid var(--line2); border-radius: 3px; overflow: hidden; }
+  .ab button { border: 0; background: transparent; color: var(--dim); font-size: 11px; font-weight: 600; width: 26px; height: 22px; }
+  .ab button.on { background: #1d1f26; color: var(--text); }
+  .spacer { flex: 1; }
+  .pill { height: 24px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 3px; background: transparent; color: var(--dim); font-size: 11px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+  .pill.on { color: var(--accent2); border-color: rgba(156,125,255,.5); background: rgba(156,125,255,.08); }
+  .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .power { width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(156,125,255,.6); background: rgba(156,125,255,.12); color: var(--accent2); display: grid; place-items: center; }
+  .power.off { border-color: var(--line2); background: transparent; color: var(--faint); }
+  .plugin.bypassed .main, .plugin.bypassed .deck, .plugin.bypassed .foot { opacity: .45; transition: opacity .15s; }
+  .matchval { font-size: 10px; color: var(--dim); min-width: 52px; }
 
-    body { display: block; }
+  /* Main */
+  .main { display: grid; grid-template-columns: 1fr 92px 196px; min-height: 0; border-bottom: 1px solid var(--line); }
+  .hist { position: relative; border-right: 1px solid var(--line); background: linear-gradient(#0d0e12, #0b0c0f); overflow: hidden; }
+  .hist canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .legend { position: absolute; left: 12px; top: 10px; display: flex; gap: 14px; font-size: 10px; color: var(--dim); pointer-events: none; }
+  .legend i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin-right: 5px; }
+  .ceil-tag { position: absolute; right: 10px; font-size: 9.5px; color: var(--accent2); pointer-events: none; }
+  .grscale { position: absolute; left: 12px; bottom: 8px; font-size: 9px; color: var(--faint); pointer-events: none; }
+  .delta-badge { position: absolute; right: 10px; bottom: 8px; font-size: 10px; color: var(--warn); display: none; }
+  .delta-badge.on { display: block; }
 
-    .ui-stage { width: 1000px; height: 625px; position: relative; overflow: hidden; }
+  .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 30px 10px 26px; border-right: 1px solid var(--line); position: relative; }
+  .mcol { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .mlabel { font-size: 9px; letter-spacing: .14em; color: var(--faint); font-weight: 600; position: absolute; top: 10px; }
+  .bars { flex: 1; display: flex; gap: 3px; width: 100%; justify-content: center; }
+  .bar { width: 8px; height: 100%; background: #16171c; border-radius: 2px; position: relative; overflow: hidden; }
+  .bar .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(to top, #6c55c9, var(--accent) 70%, var(--accent2)); border-radius: 2px; }
+  .bar .peak { position: absolute; left: 0; right: 0; height: 2px; bottom: 0; background: var(--text); }
+  .bar.gr .fill { top: 0; bottom: auto; background: linear-gradient(to bottom, var(--gr), #a24852); }
+  .mval { font-size: 10px; color: var(--dim); }
 
-    .plugin {
-      width: 1400px; height: 860px;
-      background: var(--bg);
-      display: grid;
-      grid-template-rows: 90px 1fr 176px 36px;
-      overflow: hidden;
-      /* Scale 1400×860 design into 1000×625 window */
-      transform: scale(0.7143);
-      transform-origin: top left;
-    }
+  .loud { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--panel); }
+  .lufs-big { display: flex; align-items: baseline; gap: 6px; cursor: pointer; }
+  .lufs-big .v { font-size: 34px; font-weight: 300; letter-spacing: -.02em; }
+  .lufs-big .u { font-size: 11px; color: var(--dim); }
+  .target { height: 6px; background: #1a1b21; border-radius: 3px; position: relative; }
+  .target .zone { position: absolute; top: 0; bottom: 0; left: 40%; width: 20%; background: rgba(95,196,160,.25); border-radius: 3px; }
+  .target .needle { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ok); left: 50%; transition: left .2s; }
+  .trow { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); }
+  .trow b { font-weight: 500; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .stat .k { font-size: 9px; letter-spacing: .14em; color: var(--faint); font-weight: 600; }
+  .stat .v { font-size: 15px; margin-top: 2px; }
+  .stat .v small { font-size: 10px; color: var(--dim); margin-left: 3px; }
+  .stat.warn .v { color: var(--warn); }
+  .targets { display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { font-size: 9.5px; padding: 3px 6px; border: 1px solid var(--line2); border-radius: 3px; color: var(--dim); background: transparent; }
+  .chip.on { color: var(--ok); border-color: rgba(95,196,160,.5); }
 
-    /* ══════════════════════════ HEADER ══════════════════════════ */
-    .hdr {
-      background: linear-gradient(180deg, #131518 0%, #0C0D10 100%);
-      border-bottom: 1px solid var(--edge-hi);
-      box-shadow: 0 1px 0 rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.04);
-      display: flex;
-      flex-direction: column;
-      padding: 0;
-      overflow: hidden;
-    }
-    /* Top row: brand + preset bar + readouts */
-    .hdr-top {
-      display: grid;
-      grid-template-columns: 260px 1fr 340px;
-      align-items: center;
-      padding: 0 18px;
-      gap: 12px;
-      flex: 1;
-    }
-    /* Style row */
-    .hdr-style-row {
-      display: flex;
-      align-items: center;
-      gap: 0;
-      padding: 0 18px;
-      height: 30px;
-      border-top: 1px solid rgba(200,160,96,0.14);
-      background: linear-gradient(180deg, rgba(8,9,12,0.9) 0%, rgba(5,6,9,0.95) 100%);
-      flex-shrink: 0;
-    }
-    .style-mode-label {
-      font-size: 7px; font-weight: 700; letter-spacing: .18em;
-      color: var(--gold-dim); text-transform: uppercase;
-      margin-right: 12px; white-space: nowrap;
-    }
-    .style-pills { display: flex; gap: 3px; align-items: center; }
-    .style-pill {
-      padding: 0 14px; height: 20px;
-      border: 1px solid rgba(200,160,96,0.14);
-      border-radius: 3px;
-      background: transparent;
-      color: rgba(100,82,54,0.6);
-      font-size: 9px; font-weight: 700; letter-spacing: .12em;
-      text-transform: uppercase; cursor: pointer;
-      transition: background 100ms, border-color 100ms, color 100ms;
-      position: relative; white-space: nowrap;
-      display: flex; align-items: center; gap: 6px;
-    }
-    .style-pill:hover { color: var(--gold-dim); border-color: rgba(200,160,96,0.28); }
-    .style-pill.active {
-      color: var(--gold-lt);
-      border-color: rgba(200,160,96,0.55);
-      background: linear-gradient(180deg, rgba(20,22,28,0.9) 0%, rgba(12,13,18,0.95) 100%);
-      box-shadow: 0 0 8px rgba(200,160,96,0.12), var(--inset);
-    }
-    .style-pill.active::after {
-      content: ""; position: absolute; bottom: -1px; left: 8px; right: 8px;
-      height: 1.5px; background: var(--gold);
-      box-shadow: 0 0 4px rgba(200,160,96,0.5);
-      border-radius: 1px;
-    }
-    .style-pill-desc {
-      font-size: 7px; font-weight: 400; color: var(--gold-dim); letter-spacing: .06em;
-      text-transform: none; opacity: 0.75;
-    }
-    .style-pill.active .style-pill-desc { opacity: 1; color: var(--gold-dim); }
+  /* Control deck */
+  .deck { display: grid; grid-template-columns: 250px 1fr 250px; background: var(--panel2); border-bottom: 1px solid var(--line); }
+  .group { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .group + .group { border-left: 1px solid var(--line); }
+  .knobs { display: flex; justify-content: space-around; align-items: flex-end; flex: 1; }
+  .knob { display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: ns-resize; touch-action: none; }
+  .knob svg { display: block; }
+  .knob .name { font-size: 10px; letter-spacing: .14em; color: var(--dim); font-weight: 600; }
+  .knob .val { font-size: 11px; color: var(--text); }
+  .knob.hero .val { font-size: 13px; }
+  .knob:hover .name { color: var(--text); }
+  .styles { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid var(--line2); border-radius: 4px; overflow: hidden; }
+  .styles button { border: 0; border-left: 1px solid var(--line2); background: transparent; color: var(--dim); font-size: 11px; font-weight: 500; height: 28px; }
+  .styles button:first-child { border-left: 0; }
+  .styles button:hover { color: var(--text); }
+  .styles button.on { color: var(--text); background: rgba(156,125,255,.16); box-shadow: inset 0 -2px 0 var(--accent); }
+  .styledesc { font-size: 10.5px; color: var(--dim); text-align: center; }
+  .styledesc b { color: var(--text); font-weight: 500; }
 
-    /* Style personality readout */
-    .style-personality {
-      margin-left: 16px; flex: 1;
-      font-size: 8px; letter-spacing: .10em; color: rgba(140,110,58,0.7);
-      font-style: italic; white-space: nowrap; overflow: hidden;
-      text-overflow: ellipsis;
-      border-left: 1px solid rgba(200,160,96,0.14);
-      padding-left: 14px;
-    }
-    .style-personality strong {
-      color: rgba(180,148,80,0.9); font-style: normal; font-weight: 700;
-      letter-spacing: .14em; margin-right: 6px;
-    }
-
-    /* Brand */
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .logo-box {
-      width: 42px; height: 42px;
-      border: 1px solid rgba(200,160,96,0.32);
-      border-radius: 10px;
-      background: radial-gradient(circle at 38% 30%, rgba(214,176,106,0.18), rgba(10,12,18,0.95));
-      display: grid; place-items: center; flex-shrink: 0;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 4px 12px rgba(0,0,0,0.4);
-    }
-    .logo-n {
-      width: 30px; height: 30px;
-      object-fit: contain;
-      filter: drop-shadow(0 0 6px rgba(200,160,96,0.35)) drop-shadow(0 0 12px rgba(200,160,96,0.18));
-    }
-    .brand-text { display: flex; flex-direction: column; gap: 2px; }
-    .brand-line1 { display: flex; align-items: baseline; gap: 5px; }
-    .brand-nova { font-size: 13px; font-weight: 700; letter-spacing: .18em; color: var(--gold); }
-    .brand-apex { font-size: 26px; font-weight: 800; letter-spacing: .05em; color: var(--white); line-height: 1; }
-    .brand-sub { font-size: 8px; letter-spacing: .18em; color: var(--gold); font-weight: 700; text-transform: uppercase; }
-
-    /* Preset toolbar */
-    .preset-bar {
-      display: flex; align-items: center; justify-content: center; gap: 6px;
-    }
-    .hdr-btn {
-      background: linear-gradient(180deg, rgba(18,20,26,0.9) 0%, rgba(10,11,16,0.95) 100%);
-      border: 1px solid var(--edge);
-      box-shadow: var(--inset), 0 1px 3px rgba(0,0,0,0.4);
-      color: var(--gold-dim); cursor: pointer;
-      border-radius: 5px; font-size: 11px; font-weight: 700;
-      padding: 0 9px; height: 26px; display: flex; align-items: center; gap: 4px;
-      transition: border-color 120ms, background 120ms, color 120ms;
-      white-space: nowrap; letter-spacing: .06em;
-    }
-    .hdr-btn:hover { border-color: var(--gold); color: var(--gold); background: linear-gradient(180deg, rgba(22,24,32,0.9) 0%, rgba(12,14,20,0.95) 100%); }
-    .hdr-btn.active { border-color: var(--gold); color: var(--gold-lt); background: rgba(200,160,96,0.12); }
-    .hdr-btn.icon-btn { width: 26px; padding: 0; justify-content: center; font-size: 13px; }
-    .preset-drop {
-      border: 1px solid rgba(200,160,96,0.5);
-      background: linear-gradient(180deg, rgba(16,18,24,0.98) 0%, rgba(9,10,15,0.99) 100%);
-      box-shadow: var(--inset), 0 1px 4px rgba(0,0,0,0.5), 0 0 0 1px rgba(0,0,0,0.3);
-      color: var(--gold); font-size: 11px; font-weight: 700;
-      border-radius: 5px; padding: 0 12px; height: 28px;
-      cursor: pointer; letter-spacing: .05em;
-      display: flex; align-items: center; gap: 6px; min-width: 168px;
-    }
-    .preset-drop:hover { border-color: var(--gold); }
-
-    /* Right readouts */
-    .hdr-right { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
-    .read-box {
-      border: 1px solid rgba(200,160,96,0.3);
-      border-top-color: rgba(200,160,96,0.15);
-      border-radius: 7px; padding: 5px 12px;
-      background: linear-gradient(180deg, rgba(5,6,9,0.95) 0%, rgba(8,9,14,0.98) 100%);
-      box-shadow: var(--inset), 0 2px 8px rgba(0,0,0,0.5), 0 0 0 1px rgba(0,0,0,0.4);
-      display: flex; flex-direction: column; align-items: center; min-width: 72px;
-    }
-    .read-label { font-size: 7.5px; letter-spacing: .16em; color: var(--gold-dim); font-weight: 700; text-transform: uppercase; }
-    .read-val { font-size: 24px; font-weight: 800; color: var(--white); line-height: 1.1; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
-    .read-unit { font-size: 7.5px; letter-spacing: .1em; color: var(--gold-dim); font-weight: 700; }
-    .tp-status { display: flex; align-items: center; gap: 5px; }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); transition: background 600ms ease, box-shadow 600ms ease; }
-    .dot.red { background: var(--red); box-shadow: 0 0 6px var(--red); }
-    .tp-label { font-size: 9.5px; letter-spacing: .12em; color: var(--gold-dim); font-weight: 700; text-transform: uppercase; }
-    .smart-btn {
-      border: 1px solid var(--gold); background: transparent;
-      color: var(--gold); border-radius: 8px;
-      padding: 5px 10px; cursor: pointer;
-      display: flex; align-items: center; gap: 8px; min-width: 130px;
-      transition: background 120ms;
-    }
-    .smart-btn:hover { background: rgba(214,176,106,0.12); }
-    .smart-btn.active {
-      background: rgba(214,176,106,0.14);
-      border-color: var(--gold);
-      box-shadow: 0 0 12px rgba(214,176,106,0.22), inset 0 0 6px rgba(214,176,106,0.06);
-    }
-    .smart-btn.active .smart-line1 { color: var(--gold-lt); }
-    .smart-btn.active .smart-line2 { color: var(--gold-dim); }
-    .smart-icon { font-size: 16px; }
-    .smart-text { display: flex; flex-direction: column; line-height: 1.2; }
-    .smart-line1 { font-size: 8px; letter-spacing: .14em; font-weight: 700; text-transform: uppercase; }
-    .smart-line2 { font-size: 7px; color: var(--gold-dim); letter-spacing: .08em; text-transform: uppercase; }
-
-    /* ══════════════════════════ BODY ══════════════════════════ */
-    .body {
-      display: grid;
-      grid-template-columns: 165px 1fr 192px;
-      gap: 0;
-      overflow: hidden;
-    }
-
-    /* ── LEFT COLUMN ── */
-    .col-left {
-      background: linear-gradient(180deg, var(--panel-hi) 0%, var(--panel) 100%);
-      border-right: 1px solid var(--edge);
-      box-shadow: 1px 0 0 rgba(0,0,0,0.4);
-      display: flex; flex-direction: column;
-      align-items: center; padding: 14px 8px; gap: 12px;
-      overflow-y: auto;
-    }
-
-    .section-label {
-      font-size: 10px; letter-spacing: .16em; color: var(--gold);
-      font-weight: 700; text-transform: uppercase; align-self: flex-start;
-      padding-left: 4px;
-    }
-
-    /* KNOBS */
-    .knob-cell {
-      display: flex; flex-direction: column; align-items: center; gap: 5px;
-      width: 100%;
-    }
-    .knob-row-labels {
-      display: flex; justify-content: space-between; width: 72px;
-      font-size: 8px; color: var(--text-dim); letter-spacing: .04em;
-    }
-
-    .knob {
-      width: 86px; height: 86px; border-radius: 50%;
-      position: relative; cursor: ns-resize; touch-action: none; user-select: none;
-      flex-shrink: 0;
-      background:
-        radial-gradient(circle at 32% 24%, rgba(255,255,255,0.11) 0%, transparent 28%),
-        radial-gradient(circle at 65% 72%, rgba(0,0,0,0.55) 0%, transparent 44%),
-        radial-gradient(circle at 50% 50%, #1A1C22 0%, #0A0B0E 100%);
-      border: 1px solid rgba(200,160,96,0.30);
-      border-top-color: rgba(200,160,96,0.50);
-      border-bottom-color: rgba(0,0,0,0.8);
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,0.10),
-        inset 0 -8px 18px rgba(0,0,0,0.65),
-        0 0 0 1px rgba(6,5,3,0.95),
-        0 3px 0 rgba(0,0,0,0.7),
-        0 6px 18px rgba(0,0,0,0.65),
-        0 1px 3px rgba(0,0,0,0.5);
-    }
-    .knob.sm  { width: 60px; height: 60px; }
-    .knob.md  { width: 72px; height: 72px; }
-    .knob.xs  { width: 67px; height: 67px; }
-    .knob.lg  {
-      width: 100px; height: 100px;
-      box-shadow:
-        inset 0 1px 0 rgba(255,255,255,0.10),
-        inset 0 -8px 18px rgba(0,0,0,0.65),
-        0 0 0 1px rgba(6,5,3,0.95),
-        0 3px 0 rgba(0,0,0,0.7),
-        0 6px 18px rgba(0,0,0,0.65),
-        0 1px 3px rgba(0,0,0,0.5),
-        0 0 22px 4px rgba(200,152,72,0.18),
-        0 0 48px 10px rgba(200,140,60,0.10);
-    }
-    .knob::before {
-      content: ""; position: absolute; inset: 0; border-radius: 50%;
-      background: radial-gradient(ellipse at 28% 18%, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.18) 5%, rgba(255,255,255,0.02) 9%, transparent 14%);
-      pointer-events: none; opacity: 0.85;
-    }
-    /* Metallic edge ring */
-    .knob::after {
-      content: ""; position: absolute; inset: -1px; border-radius: 50%;
-      background: conic-gradient(
-        from 120deg,
-        rgba(200,160,96,0.0) 0deg,
-        rgba(200,160,96,0.35) 60deg,
-        rgba(255,230,160,0.5) 120deg,
-        rgba(200,160,96,0.25) 180deg,
-        rgba(100,80,40,0.1) 240deg,
-        rgba(200,160,96,0.0) 360deg
-      );
-      border-radius: 50%; pointer-events: none; mix-blend-mode: overlay;
-    }
-    .knob-arc {
-      position: absolute; inset: 4px; border-radius: 50%; pointer-events: none;
-    }
-    .knob-arc svg { width: 100%; height: 100%; overflow: visible; }
-    .knob-ptr {
-      position: absolute; width: 2.5px; height: 21px;
-      left: 50%; top: 50%;
-      transform: translate(-50%, -50%) rotate(var(--turn, -135deg)) translateY(-26px);
-      border-radius: 1.5px;
-      background: linear-gradient(180deg, #fffaf2 0%, #e0be78 60%, #908068 100%);
-      box-shadow: 0 0 3px rgba(220,180,80,0.45), 0 1px 0 rgba(0,0,0,0.5);
-      pointer-events: none;
-    }
-    .knob.xs .knob-ptr {
-      width: 2px; height: 16px;
-      transform: translate(-50%, -50%) rotate(var(--turn, -135deg)) translateY(-21px);
-    }
-    .knob.sm .knob-ptr {
-      width: 2px; height: 15px;
-      transform: translate(-50%, -50%) rotate(var(--turn, -135deg)) translateY(-19px);
-    }
-    .knob.md .knob-ptr {
-      width: 2.5px; height: 18px;
-      transform: translate(-50%, -50%) rotate(var(--turn, -135deg)) translateY(-22px);
-    }
-    .knob.lg .knob-ptr {
-      width: 3px; height: 24px;
-      transform: translate(-50%, -50%) rotate(var(--turn, -135deg)) translateY(-31px);
-    }
-
-    .k-label { font-size: 9px; letter-spacing: .14em; color: var(--gold); font-weight: 700; text-transform: uppercase; text-align: center; }
-    .k-readout {
-      font-size: 10px; font-weight: 700; color: var(--gold-lt);
-      border: 1px solid rgba(200,160,96,0.25); border-radius: 5px;
-      padding: 2px 7px; background: rgba(6,5,4,0.9);
-      letter-spacing: .04em; text-align: center; min-width: 58px;
-    }
-
-    /* Style section */
-    .style-section { width: 100%; }
-    .style-nav {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 6px;
-    }
-    .style-nav-btn {
-      width: 20px; height: 20px; border: 1px solid var(--edge);
-      background: linear-gradient(180deg, rgba(24,20,14,0.9) 0%, rgba(10,8,5,0.95) 100%);
-      box-shadow: var(--inset); color: var(--gold-dim); cursor: pointer;
-      border-radius: 4px; display: flex; align-items: center; justify-content: center;
-      font-size: 12px; font-weight: 700; transition: border-color 100ms, color 100ms;
-    }
-    .style-nav-btn:hover { border-color: var(--gold); color: var(--gold); }
-    .style-name-display { font-size: 10px; font-weight: 700; color: var(--gold); letter-spacing: .14em; text-transform: uppercase; }
-    .style-list {
-      width: 100%;
-      border: 1px solid rgba(200,160,96,0.18);
-      border-top-color: rgba(200,160,96,0.30);
-      border-radius: 6px;
-      overflow: hidden;
-      background: linear-gradient(180deg, rgba(6,7,11,0.98) 0%, rgba(4,5,8,0.99) 100%);
-      box-shadow: var(--inset), 0 2px 6px rgba(0,0,0,0.4);
-    }
-    .style-item {
-      padding: 7px 10px; font-size: 9.5px; font-weight: 700; letter-spacing: .12em;
-      text-transform: uppercase; color: rgba(100,82,56,0.7); cursor: pointer;
-      border-bottom: 1px solid rgba(200,160,96,0.07);
-      transition: color 100ms, background 100ms;
-      position: relative;
-    }
-    .style-item:last-child { border-bottom: none; }
-    .style-item:hover { color: var(--gold-dim); background: rgba(200,160,96,0.05); }
-    .style-item.active {
-      color: var(--gold-lt);
-      background: linear-gradient(90deg, rgba(200,160,96,0.18) 0%, rgba(200,160,96,0.06) 100%);
-    }
-    .style-item.active::before {
-      content: "";
-      position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
-      background: var(--gold);
-      box-shadow: 0 0 6px rgba(200,160,96,0.6);
-    }
-    .style-info-btn {
-      width: 100%; margin-top: 5px; height: 22px;
-      border: 1px solid var(--edge);
-      background: linear-gradient(180deg, rgba(20,16,10,0.9) 0%, rgba(10,8,5,0.95) 100%);
-      box-shadow: var(--inset);
-      color: var(--text-dim); font-size: 7.5px; letter-spacing: .14em;
-      text-transform: uppercase; cursor: pointer; border-radius: 4px;
-      font-weight: 700; transition: color 100ms, border-color 100ms;
-    }
-    .style-info-btn:hover { border-color: var(--gold-dim); color: var(--gold-dim); }
-
-    /* ── CENTER COLUMN ── */
-    .col-center {
-      display: flex; flex-direction: column; gap: 0;
-      overflow: hidden;
-    }
-
-    /* Waveform panel */
-    .wave-panel {
-      background: #040507;
-      border-bottom: 1px solid rgba(200,160,96,0.18);
-      position: relative;
-      flex: 0 0 300px;
-      padding: 8px 10px 5px;
-      display: flex; flex-direction: column; gap: 4px;
-      /* Ambient glow updated by JS when GR is active */
-      transition: box-shadow 400ms ease;
-    }
-    .wave-panel.limiting {
-      box-shadow: inset 0 0 40px rgba(200,140,40,0.04), inset 0 -2px 0 rgba(200,140,40,0.18);
-    }
-    /* Delta active banner */
-    .delta-badge {
-      display: none; position: absolute; top: 8px; right: 36px;
-      background: rgba(200,140,40,0.18); border: 1px solid rgba(200,160,60,0.5);
-      border-radius: 3px; padding: 1px 7px;
-      font-size: 7.5px; font-weight: 700; letter-spacing: .18em;
-      color: var(--gold); text-transform: uppercase;
-      box-shadow: 0 0 8px rgba(200,160,60,0.2);
-      z-index: 2;
-    }
-    .delta-badge.visible { display: block; }
-    .wave-legend {
-      display: flex; gap: 16px; align-items: center; flex-shrink: 0;
-    }
-    .legend-item {
-      display: flex; align-items: center; gap: 5px;
-      font-size: 9px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700;
-    }
-    .legend-dash { width: 16px; height: 2px; border-radius: 1px; }
-    .legend-dash.inp { background: rgba(200,160,96,0.8); }
-    .legend-dash.out { background: rgba(120,110,100,0.8); }
-    .legend-dash.gr  { background: rgba(200,48,48,0.9); }
-    .legend-inp { color: #a08060; }
-    .legend-out { color: #786050; }
-    .legend-gr  { color: #c05050; }
-    .wave-canvas-wrap {
-      flex: 1; position: relative; border-radius: 4px; overflow: hidden;
-      background: #030407;
-      border: 1px solid rgba(214,176,106,0.10);
-      box-shadow: var(--inset), inset 0 0 60px rgba(0,0,0,0.6);
-    }
-    .wave-scale {
-      position: absolute; right: 4px; top: 0; bottom: 0;
-      display: flex; flex-direction: column; justify-content: space-between;
-      padding: 2px 0;
-    }
-    .wave-scale span {
-      font-size: 8px; color: var(--text-dim); letter-spacing: .04em; line-height: 1;
-      text-align: right;
-    }
-    .wave-time {
-      display: flex; justify-content: space-between;
-      font-size: 8px; color: var(--text-dim); letter-spacing: .04em; flex-shrink: 0;
-      padding: 0 2px;
-    }
-    #wave-canvas { display: block; width: 100%; height: 100%; }
-
-    /* GR panel */
-    .gr-panel {
-      background: #040508;
-      border-bottom: 1px solid var(--edge);
-      flex: 0 0 100px;
-      padding: 6px 10px;
-      position: relative;
-      display: flex; flex-direction: column; gap: 4px;
-    }
-    .gr-header {
-      display: flex; justify-content: center; align-items: center;
-      font-size: 8px; letter-spacing: .18em; color: var(--gold-dim);
-      font-weight: 700; text-transform: uppercase; flex-shrink: 0;
-    }
-    .gr-canvas-wrap {
-      flex: 1; position: relative; border-radius: 5px; overflow: hidden;
-      background: #030408;
-      border: 1px solid rgba(214,176,106,0.09);
-      box-shadow: var(--inset), inset 0 0 20px rgba(0,0,0,0.5);
-    }
-    .gr-scale {
-      position: absolute; right: 4px; top: 0; bottom: 0;
-      display: flex; flex-direction: column; justify-content: space-between;
-      padding: 2px 0;
-    }
-    .gr-scale span { font-size: 7px; color: var(--text-dim); letter-spacing: .04em; text-align: right; }
-    #gr-canvas { display: block; width: 100%; height: 100%; }
-
-    /* Loudness bar — integrated with metering environment */
-    .loud-bar {
-      background: #040508;
-      border-bottom: 1px solid var(--edge);
-      border-top: 1px solid rgba(200,160,96,0.08);
-      box-shadow: inset 0 1px 8px rgba(0,0,0,0.4);
-      flex: 1;
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      align-items: center;
-    }
-    .loud-cell {
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 1px; padding: 6px 6px;
-      border-right: 1px solid rgba(200,160,96,0.08);
-      position: relative;
-    }
-    .loud-cell:last-child { border-right: none; }
-    .loud-cell::before {
-      content: ""; position: absolute; top: 0; left: 20%; right: 20%; height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(200,160,96,0.15), transparent);
-    }
-    .loud-lbl { font-size: 9px; letter-spacing: .12em; color: rgba(214,176,106,0.85); font-weight: 700; text-transform: uppercase; text-align: center; }
-    .loud-val { font-size: 24px; font-weight: 700; color: #d8cfc4; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; font-family: "Courier New", monospace; }
-    .loud-unit { font-size: 8px; letter-spacing: .10em; color: rgba(214,176,106,0.75); font-weight: 700; }
-
-    /* ── RIGHT COLUMN ── */
-    .col-right {
-      background: linear-gradient(180deg, var(--panel-hi) 0%, var(--panel) 100%);
-      border-left: 1px solid var(--edge);
-      box-shadow: -1px 0 0 rgba(0,0,0,0.4);
-      display: flex; flex-direction: column;
-      align-items: center; padding: 14px 8px; gap: 12px;
-    }
-
-    /* TP Meter */
-    .tp-meters-wrap { width: 100%; flex: 1; display: flex; flex-direction: column; gap: 6px; }
-    .tp-meters-label { font-size: 8.5px; letter-spacing: .14em; color: var(--gold-dim); font-weight: 700; text-transform: uppercase; align-self: flex-start; padding-left: 4px; }
-    .tp-meters-body {
-      flex: 1; display: flex; align-items: stretch; gap: 6px;
-      position: relative;
-      background: linear-gradient(180deg, #030408 0%, #050609 60%, #060708 100%);
-      border: 1px solid rgba(200,160,96,0.16);
-      border-top-color: rgba(200,160,96,0.30);
-      border-bottom-color: rgba(0,0,0,0.6);
-      border-radius: 5px;
-      box-shadow:
-        var(--inset),
-        inset 0 3px 10px rgba(0,0,0,0.7),
-        inset 0 0 1px rgba(255,255,255,0.03);
-      padding: 7px 4px 5px;
-    }
-    /* Subtle top-edge inner highlight — makes it feel recessed like real hardware */
-    .tp-meters-body::before {
-      content: "";
-      position: absolute; top: 1px; left: 6px; right: 6px; height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.07), transparent);
-      border-radius: 1px; pointer-events: none;
-    }
-    .tp-channel { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
-    .tp-ch-label { font-size: 7.5px; color: var(--text-dim); font-weight: 700; letter-spacing: .06em; }
-    .tp-segs-wrap {
-      flex: 1; display: flex; flex-direction: column-reverse; gap: 1.5px; width: 100%;
-      /* Subtle inner side shadow to give the meter column depth */
-      filter: drop-shadow(0 0 1px rgba(0,0,0,0.8));
-    }
-    .tp-seg {
-      flex: 1; border-radius: 1.5px;
-      background: rgba(10,12,18,0.85);
-      transition: background 50ms;
-    }
-    .tp-seg.on {
-      background: linear-gradient(180deg, rgba(224,184,104,0.96) 0%, rgba(196,158,82,0.88) 100%);
-    }
-    .tp-seg.hot {
-      background: linear-gradient(180deg, rgba(215,50,50,0.96) 0%, rgba(180,38,38,0.88) 100%);
-      box-shadow: 0 0 3px rgba(210,48,48,0.45);
-    }
-    .tp-scale-wrap { display: flex; flex-direction: column; justify-content: space-between; height: 100%; padding: 6px 0; }
-    .tp-scale-wrap span { font-size: 7px; color: var(--text-dim); letter-spacing: .04em; }
-
-    .auto-btn {
-      width: 60px; height: 22px;
-      border: 1px solid var(--edge); background: transparent;
-      color: var(--text-dim); font-size: 8px; letter-spacing: .12em;
-      text-transform: uppercase; font-weight: 700; cursor: pointer; border-radius: 4px;
-    }
-    .auto-btn:hover { border-color: var(--gold-dim); color: var(--gold-dim); }
-    .auto-btn.active { border-color: var(--gold); color: var(--gold); background: rgba(200,160,96,0.12); }
-    .auto-sub { font-size: 9px; color: var(--gold-dim); letter-spacing: .10em; text-transform: uppercase; font-weight: 700; text-align: center; }
-
-    /* ══════════════════════════ BOTTOM STRIP ══════════════════════════ */
-    .bottom-strip {
-      background: linear-gradient(180deg, #0C0D10 0%, #080910 100%);
-      border-top: 1px solid var(--edge-hi);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
-      display: flex;
-      align-items: stretch;
-      padding: 0 14px;
-      gap: 0;
-    }
-    .bot-group {
-      display: flex; flex-direction: column;
-      padding: 0 14px;
-      border-right: 1px solid rgba(214,176,106,0.10);
-      flex-shrink: 0;
-    }
-    .bot-group:last-child { border-right: none; flex: 1; }
-    .bot-group-label {
-      font-size: 9px; font-weight: 700; letter-spacing: .18em;
-      color: rgba(214,176,106,0.85); text-transform: uppercase;
-      text-align: center; padding: 7px 0 4px;
-      border-bottom: 1px solid rgba(214,176,106,0.08);
-      margin-bottom: 6px;
-    }
-    .bot-group-cells { display: flex; align-items: center; gap: 14px; flex: 1; padding-bottom: 6px; }
-    .bot-cell {
-      display: flex; flex-direction: column; align-items: center;
-      justify-content: center; gap: 5px; position: relative;
-      padding: 0 6px; overflow: hidden;
-    }
-    .bot-label { font-size: 10px; letter-spacing: .09em; color: var(--gold); font-weight: 700; text-transform: uppercase; text-align: center; line-height: 1.35; }
-    .bot-readout {
-      font-size: 11px; font-weight: 700; color: var(--gold-lt);
-      border: 1px solid rgba(214,176,106,0.20);
-      border-top-color: rgba(214,176,106,0.08);
-      border-radius: 4px;
-      padding: 2px 8px;
-      background: linear-gradient(180deg, rgba(5,6,9,0.95) 0%, rgba(8,9,13,0.98) 100%);
-      box-shadow: var(--inset);
-      letter-spacing: .03em; text-align: center; font-variant-numeric: tabular-nums;
-    }
-    .bot-power {
-      position: absolute; top: 0; right: 2px;
-      width: 18px; height: 18px; border: 1px solid var(--edge);
-      background: transparent; color: var(--text-dim); border-radius: 3px;
-      font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center;
-    }
-    .bot-power:hover { border-color: var(--gold-dim); color: var(--gold-dim); }
-    .bot-power.active { border-color: var(--gold); color: var(--gold); }
-    .bot-link-icon {
-      font-size: 13px; color: var(--text-dim); cursor: pointer;
-      line-height: 1; flex-shrink: 0;
-    }
-    .bot-link-icon.active { color: var(--gold); }
-
-    /* Feature toggle cells (ISP Protection, Smart Release, Safe Mode) */
-    .feat-cell {
-      display: flex; flex-direction: column; align-items: center;
-      justify-content: center; gap: 6px; padding: 0 8px;
-    }
-    .feat-toggle {
-      width: 68px; height: 28px;
-      border: 1px solid rgba(214,176,106,0.22);
-      border-radius: 4px;
-      background: linear-gradient(180deg, rgba(10,11,14,0.9) 0%, rgba(6,7,10,0.95) 100%);
-      color: rgba(138,112,64,0.65);
-      font-size: 9px; font-weight: 700; letter-spacing: .10em; text-transform: uppercase;
-      display: flex; align-items: center; justify-content: center;
-      cursor: pointer;
-      transition: border-color 150ms, background 150ms, color 150ms, box-shadow 150ms;
-      user-select: none;
-    }
-    .feat-toggle:hover { border-color: rgba(214,176,106,0.42); color: var(--gold-dim); }
-    .feat-toggle.active {
-      border-color: rgba(214,176,106,0.60);
-      background: linear-gradient(180deg, rgba(22,24,30,0.95) 0%, rgba(12,13,18,0.98) 100%);
-      color: var(--gold-lt);
-      box-shadow: 0 0 10px rgba(214,176,106,0.14), inset 0 0 4px rgba(214,176,106,0.06);
-    }
-    .feat-label {
-      font-size: 9px; letter-spacing: .10em; color: var(--text-dim);
-      font-weight: 700; text-transform: uppercase; text-align: center; line-height: 1.35;
-    }
-    .bot-group-sep {
-      width: 1px; background: rgba(200,160,96,0.08); align-self: stretch; margin: 4px 2px;
-    }
-
-    /* Stack buttons (oversample/dither) */
-    .stack-btns { display: flex; flex-direction: column; gap: 2px; width: 100%; }
-    .stack-btn {
-      flex: 1;
-      border: 1px solid rgba(214,176,106,0.14);
-      background: linear-gradient(180deg, rgba(10,11,15,0.95) 0%, rgba(6,7,10,0.98) 100%);
-      box-shadow: var(--inset);
-      color: rgba(138,112,64,0.65);
-      font-size: 9px; font-weight: 700; letter-spacing: .1em;
-      text-transform: uppercase; cursor: pointer; border-radius: 3px;
-      padding: 4px 6px; text-align: center;
-      transition: background 100ms, color 100ms, border-color 100ms;
-    }
-    .stack-btn:hover { color: var(--gold-dim); border-color: rgba(214,176,106,0.28); }
-    .stack-btn.active {
-      border-color: rgba(214,176,106,0.5);
-      background: linear-gradient(180deg, rgba(18,20,26,0.95) 0%, rgba(10,12,16,0.98) 100%);
-      color: var(--gold);
-      box-shadow: var(--inset), inset 0 0 0 1px rgba(214,176,106,0.08);
-    }
-
-    /* ══════════════════════════ FOOTER ══════════════════════════ */
-    .footer {
-      background: linear-gradient(180deg, #111318 0%, #090A0F 100%);
-      border-top: 1px solid rgba(200,160,96,0.5);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      align-items: center;
-      padding: 0 16px;
-    }
-    .footer-left { display: flex; align-items: center; gap: 10px; }
-    .footer-logo { width: 22px; height: 22px; }
-    .nova-guard-block {
-      display: flex; flex-direction: column; gap: 1px;
-    }
-    .footer-brand { font-size: 11px; font-weight: 700; letter-spacing: .16em; color: var(--gold); text-transform: uppercase; line-height: 1; }
-    .footer-status { display: flex; align-items: center; gap: 5px; margin-top: 1px; }
-    .footer-on { font-size: 8px; font-weight: 700; color: var(--green); letter-spacing: .14em; text-transform: uppercase; }
-    .nova-guard-bar {
-      width: 60px; height: 2px; border-radius: 1px;
-      background: rgba(200,160,96,0.12);
-      overflow: hidden; margin-top: 1px;
-    }
-    .nova-guard-bar-fill {
-      height: 100%; width: 0%; border-radius: 1px;
-      background: var(--green);
-      transition: width 300ms ease, background 600ms ease;
-    }
-    .footer-center {
-      text-align: center;
-      font-size: 8px; letter-spacing: .18em; color: var(--gold-dim);
-      font-weight: 700; text-transform: uppercase; font-style: italic;
-    }
-    .footer-right { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
-    .foot-btn {
-      border: 1px solid var(--edge); background: transparent;
-      color: var(--gold-dim); font-size: 9px; font-weight: 700;
-      letter-spacing: .1em; text-transform: uppercase;
-      padding: 3px 10px; border-radius: 4px; cursor: pointer;
-      transition: background 120ms, border-color 120ms, color 120ms;
-    }
-    .foot-btn:hover { border-color: var(--gold); color: var(--gold); }
-    .foot-btn.active { border-color: var(--gold); color: var(--gold); background: rgba(200,160,96,0.14); }
-    .foot-hq { display: flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 700; color: var(--gold-dim); letter-spacing: .1em; }
-
-    /* ══════════════════════════ PRESET BROWSER MODAL ══════════════════════════ */
-    .preset-overlay {
-      display: none; position: absolute; inset: 0;
-      background: rgba(0,0,0,0.72);
-      z-index: 100; place-items: center;
-      backdrop-filter: blur(2px);
-    }
-    .preset-overlay.open { display: grid; }
-
-    .preset-modal {
-      width: 760px;
-      background: linear-gradient(180deg, #111318 0%, #09090E 100%);
-      border: 1px solid rgba(200,160,96,0.40);
-      border-top-color: rgba(200,160,96,0.60);
-      border-radius: 10px;
-      box-shadow:
-        0 0 0 1px rgba(0,0,0,0.8),
-        0 32px 64px rgba(0,0,0,0.7),
-        0 0 60px rgba(200,140,40,0.06);
-      overflow: hidden;
-    }
-
-    .pm-header {
-      padding: 18px 24px 14px;
-      border-bottom: 1px solid rgba(200,160,96,0.16);
-      display: flex; align-items: center; justify-content: space-between;
-      background: linear-gradient(180deg, rgba(18,20,28,0.9) 0%, transparent 100%);
-    }
-    .pm-title-block { display: flex; flex-direction: column; gap: 2px; }
-    .pm-nova { font-size: 8px; font-weight: 700; letter-spacing: .22em; color: var(--gold-dim); text-transform: uppercase; }
-    .pm-title { font-size: 15px; font-weight: 800; letter-spacing: .08em; color: var(--white); text-transform: uppercase; }
-    .pm-close {
-      width: 28px; height: 28px; border: 1px solid rgba(200,160,96,0.24);
-      border-radius: 5px; background: transparent;
-      color: var(--gold-dim); cursor: pointer; font-size: 14px;
-      display: flex; align-items: center; justify-content: center;
-      transition: border-color 120ms, color 120ms;
-    }
-    .pm-close:hover { border-color: var(--gold); color: var(--gold); }
-
-    .pm-cards {
-      display: grid; grid-template-columns: 1fr 1fr;
-      gap: 8px; padding: 16px 20px;
-      max-height: 500px; overflow-y: auto;
-    }
-    .pm-cards::-webkit-scrollbar { width: 4px; }
-    .pm-cards::-webkit-scrollbar-track { background: transparent; }
-    .pm-cards::-webkit-scrollbar-thumb { background: rgba(200,160,96,0.24); border-radius: 2px; }
-
-    .pm-card {
-      background: linear-gradient(180deg, rgba(13,14,19,0.95) 0%, rgba(8,9,13,0.98) 100%);
-      border: 1px solid rgba(200,160,96,0.14);
-      border-radius: 7px; padding: 12px 14px;
-      cursor: pointer;
-      transition: border-color 150ms, background 150ms, box-shadow 150ms;
-      display: flex; flex-direction: column; gap: 6px;
-    }
-    .pm-card:hover {
-      border-color: rgba(200,160,96,0.40);
-      background: linear-gradient(180deg, rgba(18,20,28,0.98) 0%, rgba(10,11,17,0.99) 100%);
-      box-shadow: 0 0 14px rgba(200,140,40,0.08);
-    }
-    .pm-card.selected {
-      border-color: rgba(200,160,96,0.65);
-      background: linear-gradient(180deg, rgba(20,22,30,0.98) 0%, rgba(12,13,20,0.99) 100%);
-      box-shadow: 0 0 18px rgba(200,140,40,0.14), inset 0 1px 0 rgba(255,255,255,0.04);
-    }
-    .pm-card-mode {
-      font-size: 7px; font-weight: 800; letter-spacing: .22em;
-      color: var(--gold-dim); text-transform: uppercase;
-      border: 1px solid rgba(200,160,96,0.20);
-      border-radius: 3px; padding: 1px 6px;
-      display: inline-flex; align-self: flex-start;
-      background: rgba(200,160,96,0.06);
-    }
-    .pm-card.selected .pm-card-mode {
-      color: var(--gold-lt); border-color: rgba(200,160,96,0.50);
-      background: rgba(200,160,96,0.12);
-    }
-    .pm-card-name {
-      font-size: 12px; font-weight: 700; color: var(--white);
-      letter-spacing: .04em; line-height: 1.2;
-    }
-    .pm-card-desc {
-      font-size: 9px; color: rgba(160,128,72,0.70); letter-spacing: .06em;
-      line-height: 1.5; font-style: italic;
-    }
-    .pm-card.selected .pm-card-desc { color: rgba(200,165,90,0.85); }
-
-    .pm-footer {
-      padding: 12px 20px;
-      border-top: 1px solid rgba(200,160,96,0.12);
-      display: flex; justify-content: flex-end; gap: 8px;
-      background: rgba(0,0,0,0.3);
-    }
-    .pm-btn {
-      height: 30px; padding: 0 18px; border-radius: 5px; cursor: pointer;
-      font-size: 10px; font-weight: 700; letter-spacing: .10em; text-transform: uppercase;
-      transition: border-color 120ms, background 120ms, color 120ms;
-    }
-    .pm-btn-cancel {
-      border: 1px solid rgba(200,160,96,0.22);
-      background: transparent; color: var(--gold-dim);
-    }
-    .pm-btn-cancel:hover { border-color: rgba(200,160,96,0.42); color: var(--gold); }
-    .pm-btn-load {
-      border: 1px solid var(--gold);
-      background: linear-gradient(180deg, rgba(16,18,26,0.98) 0%, rgba(9,10,16,0.99) 100%);
-      color: var(--gold-lt);
-      box-shadow: 0 0 12px rgba(200,140,40,0.16);
-    }
-    .pm-btn-load:hover {
-      background: linear-gradient(180deg, rgba(20,22,32,0.98) 0%, rgba(12,13,22,0.99) 100%);
-      box-shadow: 0 0 18px rgba(200,140,40,0.24);
-    }
-  </style>
+  /* Footer */
+  .foot { display: flex; align-items: center; gap: 12px; white-space: nowrap; padding: 0 14px; background: var(--panel); font-size: 10.5px; color: var(--dim); }
+  .mini { display: flex; align-items: center; gap: 7px; }
+  .mini .slider { width: 52px; height: 4px; background: #1d1f26; border-radius: 2px; position: relative; cursor: ew-resize; touch-action: none; }
+  .mini .slider::before { content: ""; position: absolute; inset: -6px 0; }
+  .mini .slider .f { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 2px; }
+  .mini .slider .h { position: absolute; top: -4px; width: 10px; height: 12px; margin-left: -5px; border-radius: 2px; background: var(--text); }
+  .seg { display: flex; border: 1px solid var(--line2); border-radius: 3px; overflow: hidden; }
+  .seg span { padding: 3px 6px; font-size: 10px; border-left: 1px solid var(--line2); cursor: pointer; }
+  .seg span:first-child { border-left: 0; }
+  .seg span:hover { color: var(--text); }
+  .seg span.on { color: var(--text); background: #1d1f26; }
+  .tog { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .tog .sw { width: 22px; height: 12px; border-radius: 6px; background: #23252d; position: relative; }
+  .tog .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); transition: left .12s; }
+  .tog.on .sw { background: rgba(156,125,255,.45); }
+  .tog.on .sw::after { left: 12px; background: var(--accent2); }
+  .tog.on { color: var(--text); }
+  .guard { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--ok); }
+  .guard .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .guard.busy { color: var(--warn); }
+  .guard.busy .dot { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+</style>
 </head>
 <body>
-<div class="ui-stage">
-<div class="plugin" id="plugin-root">
+<div id="stage">
+<div class="plugin">
+  <div class="top">
+    <div class="logo">NOVA <span>APEX</span></div>
+    <div class="vsep"></div>
+    <div class="preset">
+      <button class="arrow" id="prevPreset" title="Previous preset">‹</button>
+      <button class="dd" id="presetName">Modern Master</button>
+      <button class="arrow" id="nextPreset" title="Next preset">›</button>
+      <div class="menu" id="presetMenu"></div>
+    </div>
+    <div class="ab"><button class="on" id="abA" title="Settings A">A</button><button id="abB" title="Settings B">B</button></div>
+    <div class="spacer"></div>
+    <span class="matchval num" id="matchVal"></span>
+    <button class="pill" id="matchBtn" title="Turn the output down to the input's loudness, for a fair before/after comparison"><span class="dot"></span>Match level</button>
+    <button class="pill" id="deltaBtn" title="Listen to only what the limiter removes">Delta</button>
+    <div class="vsep"></div>
+    <button class="power" id="powerBtn" title="Bypass">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6 1.5v4"/><path d="M3.3 3.2a4 4 0 1 0 5.4 0"/></svg>
+    </button>
+  </div>
 
-  <!-- ═══════════════════════════════ HEADER ═══════════════════════════════ -->
-  <header class="hdr">
-
-    <!-- Top row -->
-    <div class="hdr-top">
-
-      <!-- Brand -->
-      <div class="brand">
-        <div class="logo-box">
-          <img src="n_logo.png" alt="N" class="logo-n" />
-        </div>
-        <div class="brand-text">
-          <div class="brand-line1">
-            <span class="brand-nova">NOVA</span>
-            <span class="brand-apex">APEX</span>
-          </div>
-          <span class="brand-sub">Precision Mastering Limiter</span>
-        </div>
+  <div class="main">
+    <div class="hist">
+      <canvas id="hist"></canvas>
+      <div class="legend">
+        <span><i style="background:#3a3d48"></i>Input</span>
+        <span><i style="background:var(--accent)"></i>Output</span>
+        <span><i style="background:var(--gr)"></i>Gain reduction</span>
       </div>
-
-      <!-- Preset toolbar -->
-      <div class="preset-bar">
-        <button class="hdr-btn icon-btn" id="preset-prev" type="button">&#x2039;</button>
-        <button class="hdr-btn icon-btn" id="preset-next" type="button">&#x203A;</button>
-        <div class="preset-drop" id="preset-trigger" role="button" tabindex="0">
-          <span id="preset-name">Modern Master</span>
-          <span>&#9662;</span>
-        </div>
-        <button class="hdr-btn" id="ab-btn" type="button">A / B</button>
-        <button class="hdr-btn" id="atob-btn" type="button">A &#x2192; B</button>
-        <button class="hdr-btn icon-btn" type="button">&#9881;</button>
-      </div>
-
-      <!-- Right readouts + smart match -->
-      <div class="hdr-right">
-        <div class="read-box">
-          <span class="read-label">Target</span>
-          <span class="read-val" id="target-val">-9.0</span>
-          <span class="read-unit">LUFS</span>
-        </div>
-        <div class="read-box">
-          <span class="read-label">TP</span>
-          <span class="read-val" id="tp-hdr-val">-0.3</span>
-          <span class="read-unit">dBTP</span>
-        </div>
-        <div class="tp-status">
-          <div class="dot" id="tp-dot"></div>
-          <span class="tp-label">True Peak</span>
-        </div>
-        <button class="smart-btn" type="button" id="slm-btn">
-          <span class="smart-icon">〜</span>
-          <div class="smart-text">
-            <span class="smart-line1">Smart Loudness</span>
-            <span class="smart-line2">Match</span>
-          </div>
-          <span id="slm-readout" style="font-size:7px;color:var(--gold-dim);letter-spacing:.05em;margin-left:4px;"></span>
-        </button>
-      </div>
-
+      <div class="ceil-tag num" id="ceilTag">Ceiling −0.10 dBTP</div>
+      <div class="grscale num">GR scale 0 to −12 dB from the top</div>
+      <div class="delta-badge" id="deltaBadge">DELTA — hearing only what is removed</div>
     </div>
 
-    <!-- Style row -->
-    <div class="hdr-style-row">
-      <span class="style-mode-label">Mode</span>
-      <div class="style-pills" id="style-pills">
-        <button class="style-pill active" data-style="0" type="button">CLEAN</button>
-        <button class="style-pill" data-style="1" type="button">PUNCH</button>
-        <button class="style-pill" data-style="2" type="button">SMOOTH</button>
-        <button class="style-pill" data-style="3" type="button">LOUD</button>
-        <button class="style-pill" data-style="4" type="button">ANALOG</button>
-        <button class="style-pill" data-style="5" type="button">MASTER</button>
-      </div>
-      <div class="style-personality" id="style-personality">
-        <strong>CLEAN</strong>Maximum transparency · Minimal harmonic enhancement · Fast true peak protection
-      </div>
+    <div class="meters">
+      <div class="mcol"><span class="mlabel" style="left:12px">IN</span>
+        <div class="bars"><div class="bar" id="mInL"><div class="fill"></div><div class="peak"></div></div><div class="bar" id="mInR"><div class="fill"></div><div class="peak"></div></div></div>
+        <div class="mval num" id="vIn">−∞</div></div>
+      <div class="mcol"><span class="mlabel" style="left:37px">GR</span>
+        <div class="bars"><div class="bar gr" id="mGr"><div class="fill"></div></div></div>
+        <div class="mval num" id="vGr" style="color:var(--gr)">0.0</div></div>
+      <div class="mcol"><span class="mlabel" style="left:62px">OUT</span>
+        <div class="bars"><div class="bar" id="mOutL"><div class="fill"></div><div class="peak"></div></div><div class="bar" id="mOutR"><div class="fill"></div><div class="peak"></div></div></div>
+        <div class="mval num" id="vOut">−∞</div></div>
     </div>
 
-  </header>
-
-  <!-- ═══════════════════════════════ BODY ═══════════════════════════════ -->
-  <section class="body">
-
-    <!-- ──── LEFT COLUMN ──── -->
-    <div class="col-left">
-
-      <!-- INPUT knob -->
-      <div class="knob-cell" style="margin-top:8px;">
-        <span class="section-label">Input</span>
-        <div class="knob" data-param="gain" data-min="-24" data-max="24" data-def="0">
-          <div class="knob-arc"><svg viewBox="0 0 64 64"><circle class="arc-track" cx="32" cy="32" r="26" fill="none" stroke="rgba(200,160,96,0.12)" stroke-width="4" stroke-dasharray="220 360" stroke-dashoffset="-70" stroke-linecap="round"/><circle class="arc-fill" cx="32" cy="32" r="26" fill="none" stroke="#D6B06A" stroke-width="4" stroke-dasharray="0 360" stroke-dashoffset="-70" stroke-linecap="round"/></svg></div>
-          <div class="knob-ptr"></div>
-        </div>
-        <div class="knob-row-labels"><span>-24</span><span>+24</span></div>
-        <div class="k-readout" data-readout="gain">0.0 dB</div>
+    <div class="loud">
+      <div>
+        <div class="cap">Integrated <span style="letter-spacing:0;text-transform:none;font-weight:400">· click to reset</span></div>
+        <div class="lufs-big" id="intBox" title="Click to reset"><span class="v num" id="vInt">—</span><span class="u">LUFS</span></div>
       </div>
-
-      <!-- DRIVE knob -->
-      <div class="knob-cell" style="margin-top:16px;">
-        <span class="section-label">Drive</span>
-        <div class="knob" data-param="drive" data-min="0" data-max="100" data-def="0">
-          <div class="knob-arc"><svg viewBox="0 0 64 64"><circle class="arc-track" cx="32" cy="32" r="26" fill="none" stroke="rgba(200,160,96,0.12)" stroke-width="4" stroke-dasharray="220 360" stroke-dashoffset="-70" stroke-linecap="round"/><circle class="arc-fill" cx="32" cy="32" r="26" fill="none" stroke="#D6B06A" stroke-width="4" stroke-dasharray="0 360" stroke-dashoffset="-70" stroke-linecap="round"/></svg></div>
-          <div class="knob-ptr"></div>
-        </div>
-        <div class="knob-row-labels"><span>0</span><span>100</span></div>
-        <div class="k-readout" data-readout="drive">0 %</div>
+      <div>
+        <div class="target"><div class="zone"></div><div class="needle" id="needle"></div></div>
+        <div class="trow" style="margin-top:6px"><span id="tLabel">Target −14 LUFS</span><b id="tState" style="color:var(--dim)">Waiting for audio</b></div>
       </div>
-
-    </div>
-
-    <!-- ──── CENTER COLUMN ──── -->
-    <div class="col-center">
-
-      <!-- Waveform panel -->
-      <div class="wave-panel" id="wave-panel">
-        <div class="delta-badge" id="delta-badge">Δ DELTA</div>
-        <div class="wave-legend">
-          <div class="legend-item legend-inp"><div class="legend-dash inp"></div>INPUT</div>
-          <div class="legend-item legend-out"><div class="legend-dash out"></div>OUTPUT</div>
-          <div class="legend-item legend-gr"><div class="legend-dash gr"></div>GAIN REDUCTION</div>
-        </div>
-        <div class="wave-canvas-wrap" id="wave-wrap">
-          <canvas id="wave-canvas"></canvas>
-          <div class="wave-scale">
-            <span>0</span><span>-3</span><span>-6</span><span>-9</span><span>-12</span><span>-15</span><span>-18</span>
-          </div>
-        </div>
-        <div class="wave-time">
-          <span>-8s</span><span>-6s</span><span>-4s</span><span>-2s</span><span>0s</span>
-        </div>
+      <div class="stats">
+        <div class="stat"><div class="k">SHORT-TERM</div><div class="v num" id="vShort">—<small>LUFS</small></div></div>
+        <div class="stat"><div class="k">TRUE PEAK</div><div class="v num" id="vTp">—<small>dBTP</small></div></div>
+        <div class="stat"><div class="k">RANGE</div><div class="v num" id="vRange">—<small>LU</small></div></div>
+        <div class="stat" id="plrBox"><div class="k">PLR</div><div class="v num" id="vPlr">—<small>dB</small></div></div>
       </div>
-
-      <!-- GR panel -->
-      <div class="gr-panel">
-        <div class="gr-header">Gain Reduction</div>
-        <div class="gr-canvas-wrap" id="gr-wrap">
-          <canvas id="gr-canvas"></canvas>
-          <div class="gr-scale">
-            <span>0</span><span>-6</span><span>-12</span><span>-18</span>
-          </div>
-        </div>
+      <div class="targets" id="targets">
+        <button class="chip" data-t="-14">Spotify −14</button><button class="chip" data-t="-16">Apple −16</button><button class="chip" data-t="-14" data-yt="1">YouTube −14</button><button class="chip" data-t="-9">Club −9</button>
       </div>
-
-      <!-- Loudness bar -->
-      <div class="loud-bar">
-        <div class="loud-cell">
-          <span class="loud-lbl">Integrated</span>
-          <span class="loud-val" id="loud-integrated">-8.7</span>
-          <span class="loud-unit">LUFS</span>
-        </div>
-        <div class="loud-cell">
-          <span class="loud-lbl">Short Term</span>
-          <span class="loud-val" id="loud-short">-7.6</span>
-          <span class="loud-unit">LUFS</span>
-        </div>
-        <div class="loud-cell">
-          <span class="loud-lbl">Loudness Range</span>
-          <span class="loud-val" id="loud-range">4.2</span>
-          <span class="loud-unit">LU</span>
-        </div>
-        <div class="loud-cell">
-          <span class="loud-lbl">Peak</span>
-          <span class="loud-val" id="loud-peak">-0.4</span>
-          <span class="loud-unit">dBTP</span>
-        </div>
-        <div class="loud-cell">
-          <span class="loud-lbl">Dynamic Range</span>
-          <span class="loud-val" id="loud-dr">7.8</span>
-          <span class="loud-unit">LU</span>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- ──── RIGHT COLUMN ──── -->
-    <div class="col-right">
-
-      <!-- CEILING knob — hero knob, slightly larger -->
-      <div class="knob-cell" style="margin-top:6px;">
-        <span class="section-label" style="font-size:10px;color:var(--gold);letter-spacing:.2em;">Ceiling</span>
-        <div class="knob lg" data-param="ceiling" data-min="-3" data-max="0" data-def="-0.1">
-          <div class="knob-arc"><svg viewBox="0 0 64 64"><circle class="arc-track" cx="32" cy="32" r="26" fill="none" stroke="rgba(200,160,96,0.12)" stroke-width="4" stroke-dasharray="220 360" stroke-dashoffset="-70" stroke-linecap="round"/><circle class="arc-fill" cx="32" cy="32" r="26" fill="none" stroke="#D6B06A" stroke-width="4" stroke-dasharray="0 360" stroke-dashoffset="-70" stroke-linecap="round"/></svg></div>
-          <div class="knob-ptr"></div>
-        </div>
-        <div class="k-readout" data-readout="ceiling" style="font-size:11px;min-width:70px;color:#F0D090;border-color:rgba(200,160,96,0.45);box-shadow:0 0 8px rgba(200,150,60,0.22);">-0.1 dBTP</div>
-      </div>
-
-      <!-- LOUDNESS knob -->
-      <div class="knob-cell">
-        <span class="section-label">Loudness</span>
-        <div class="knob md" data-param="outputGain" data-min="-24" data-max="24" data-def="0">
-          <div class="knob-arc"><svg viewBox="0 0 64 64"><circle class="arc-track" cx="32" cy="32" r="26" fill="none" stroke="rgba(214,176,106,0.12)" stroke-width="4" stroke-dasharray="220 360" stroke-dashoffset="-70" stroke-linecap="round"/><circle class="arc-fill" cx="32" cy="32" r="26" fill="none" stroke="#D6B06A" stroke-width="4" stroke-dasharray="0 360" stroke-dashoffset="-70" stroke-linecap="round"/></svg></div>
-          <div class="knob-ptr"></div>
-        </div>
-        <div class="k-readout" data-readout="outputGain" style="font-size:9px;">0.0 dB</div>
-      </div>
-
-      <!-- TRUE PEAK meters -->
-      <div class="tp-meters-wrap">
-        <span class="tp-meters-label">True Peak</span>
-        <div class="tp-meters-body">
-          <div class="tp-channel">
-            <div class="tp-ch-label">L</div>
-            <div class="tp-segs-wrap" id="tp-segs-l"></div>
-          </div>
-          <div class="tp-channel">
-            <div class="tp-ch-label">R</div>
-            <div class="tp-segs-wrap" id="tp-segs-r"></div>
-          </div>
-          <div class="tp-scale-wrap">
-            <span>0</span><span>-3</span><span>-6</span><span>-9</span>
-            <span>-12</span><span>-18</span><span>-24</span><span>-30</span><span>-40</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- AUTO / RELEASE CEILING -->
-      <button class="auto-btn" id="auto-btn" type="button">AUTO</button>
-      <div class="auto-sub">Release Ceiling</div>
-
-    </div>
-
-  </section>
-
-  <!-- ═══════════════════════════════ BOTTOM STRIP ═══════════════════════════════ -->
-  <section class="bottom-strip">
-
-    <!-- GROUP: DYNAMICS -->
-    <div class="bot-group">
-      <div class="bot-group-label">Dynamics</div>
-      <div class="bot-group-cells">
-        <div class="bot-cell">
-          <span class="bot-label">Lookahead</span>
-          <div class="knob md" data-param="lookahead" data-min="0" data-max="5" data-def="5">
-            <div class="knob-arc"><svg viewBox="0 0 64 64"><circle class="arc-track" cx="32" cy="32" r="26" fill="none" stroke="rgba(214,176,106,0.12)" stroke-width="4" stroke-dasharray="220 360" stroke-dashoffset="-70" stroke-linecap="round"/><circle class="arc-fill" cx="32" cy="32" r="26" fill="none" stroke="#D6B06A" stroke-width="4" stroke-dasharray="0 360" stroke-dashoffset="-70" stroke-linecap="round"/></svg></div>
-            <div class="knob-ptr"></div>
-          </div>
-          <div class="bot-readout" data-readout="lookahead">5.0 ms</div>
-        </div>
-        <div class="bot-cell">
-          <span class="bot-label">Attack</span>
-          <div class="knob md" data-param="attack" data-min="0.1" data-max="100" data-def="1.5">
-            <div class="knob-arc"><svg viewBox="0 0 64 64"><circle class="arc-track" cx="32" cy="32" r="26" fill="none" stroke="rgba(214,176,106,0.12)" stroke-width="4" stroke-dasharray="220 360" stroke-dashoffset="-70" stroke-linecap="round"/><circle class="arc-fill" cx="32" cy="32" r="26" fill="none" stroke="#D6B06A" stroke-width="4" stroke-dasharray="0 360" stroke-dashoffset="-70" stroke-linecap="round"/></svg></div>
-            <div class="knob-ptr"></div>
-          </div>
-          <div class="bot-readout" data-readout="attack">1.5 ms</div>
-        </div>
-        <div class="bot-cell">
-          <span class="bot-label">Release</span>
-          <div class="knob md" data-param="release" data-min="10" data-max="1000" data-def="100">
-            <div class="knob-arc"><svg viewBox="0 0 64 64"><circle class="arc-track" cx="32" cy="32" r="26" fill="none" stroke="rgba(214,176,106,0.12)" stroke-width="4" stroke-dasharray="220 360" stroke-dashoffset="-70" stroke-linecap="round"/><circle class="arc-fill" cx="32" cy="32" r="26" fill="none" stroke="#D6B06A" stroke-width="4" stroke-dasharray="0 360" stroke-dashoffset="-70" stroke-linecap="round"/></svg></div>
-            <div class="knob-ptr"></div>
-          </div>
-          <div class="bot-readout" data-readout="release">100 ms</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- GROUP: PRESERVATION -->
-    <div class="bot-group">
-      <div class="bot-group-label">Preservation</div>
-      <div class="bot-group-cells">
-        <div class="bot-cell">
-          <span class="bot-label">Transient<br>Preserve</span>
-          <button class="bot-power" id="tp-power" type="button" title="Toggle">&#x23FB;</button>
-          <div class="knob sm" data-param="transientPreserve" data-min="0" data-max="100" data-def="0">
-            <div class="knob-arc"><svg viewBox="0 0 48 48"><circle class="arc-track" cx="24" cy="24" r="18" fill="none" stroke="rgba(200,160,96,0.12)" stroke-width="3.5" stroke-dasharray="157 360" stroke-dashoffset="-52" stroke-linecap="round"/><circle class="arc-fill" cx="24" cy="24" r="18" fill="none" stroke="#D6B06A" stroke-width="3.5" stroke-dasharray="0 360" stroke-dashoffset="-52" stroke-linecap="round"/></svg></div>
-            <div class="knob-ptr"></div>
-          </div>
-          <div class="bot-readout" data-readout="transientPreserve">0 %</div>
-        </div>
-        <div class="bot-cell">
-          <span class="bot-label">Low-End<br>Protect</span>
-          <button class="bot-power" id="lep-power" type="button" title="Toggle">&#x23FB;</button>
-          <div class="knob sm" data-param="lowEndProtect" data-min="0" data-max="100" data-def="0">
-            <div class="knob-arc"><svg viewBox="0 0 48 48"><circle class="arc-track" cx="24" cy="24" r="18" fill="none" stroke="rgba(200,160,96,0.12)" stroke-width="3.5" stroke-dasharray="157 360" stroke-dashoffset="-52" stroke-linecap="round"/><circle class="arc-fill" cx="24" cy="24" r="18" fill="none" stroke="#D6B06A" stroke-width="3.5" stroke-dasharray="0 360" stroke-dashoffset="-52" stroke-linecap="round"/></svg></div>
-            <div class="knob-ptr"></div>
-          </div>
-          <div class="bot-readout" data-readout="lowEndProtect">0 %</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- GROUP: STEREO -->
-    <div class="bot-group">
-      <div class="bot-group-label">Stereo</div>
-      <div class="bot-group-cells">
-        <div class="bot-cell">
-          <span class="bot-label">Channel<br>Link</span>
-          <span class="bot-link-icon active" id="btnLink">&#x26D3;</span>
-          <div class="knob sm" data-param="link" data-min="0" data-max="100" data-def="100">
-            <div class="knob-arc"><svg viewBox="0 0 48 48"><circle class="arc-track" cx="24" cy="24" r="18" fill="none" stroke="rgba(200,160,96,0.12)" stroke-width="3.5" stroke-dasharray="157 360" stroke-dashoffset="-52" stroke-linecap="round"/><circle class="arc-fill" cx="24" cy="24" r="18" fill="none" stroke="#D6B06A" stroke-width="3.5" stroke-dasharray="0 360" stroke-dashoffset="-52" stroke-linecap="round"/></svg></div>
-            <div class="knob-ptr"></div>
-          </div>
-          <div class="bot-readout" data-readout="link">100 %</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- GROUP: PROCESSING -->
-    <div class="bot-group" style="flex:1;">
-      <div class="bot-group-label">Processing</div>
-      <div class="bot-group-cells" style="gap:6px; align-items:center;">
-        <div class="bot-cell">
-          <span class="bot-label">Oversample</span>
-          <div class="stack-btns" id="oversample-btns">
-            <button class="stack-btn" data-ov="0" type="button">2x</button>
-            <button class="stack-btn active" data-ov="1" type="button">4x</button>
-            <button class="stack-btn" data-ov="2" type="button">8x</button>
-            <button class="stack-btn" data-ov="3" type="button">16x</button>
-          </div>
-        </div>
-        <div class="bot-cell">
-          <span class="bot-label">Dither</span>
-          <div class="stack-btns" id="dither-btns">
-            <button class="stack-btn active" data-dith="0" type="button">OFF</button>
-            <button class="stack-btn" data-dith="1" type="button">16 BIT</button>
-            <button class="stack-btn" data-dith="2" type="button">20 BIT</button>
-            <button class="stack-btn" data-dith="3" type="button">24 BIT</button>
-          </div>
-        </div>
-
-        <div class="bot-group-sep"></div>
-
-        <!-- Real feature toggles -->
-        <div class="feat-cell">
-          <div class="feat-toggle active" id="isp-btn" data-param="ispProtect">ISP</div>
-          <span class="feat-label">ISP<br>Protection</span>
-        </div>
-        <div class="feat-cell">
-          <div class="feat-toggle" id="smartrel-btn" data-param="smartRelease">AUTO</div>
-          <span class="feat-label">Smart<br>Release</span>
-        </div>
-        <div class="feat-cell">
-          <div class="feat-toggle" id="safe-btn" data-param="safeMode">SAFE</div>
-          <span class="feat-label">Safe<br>Mode</span>
-        </div>
-      </div>
-    </div>
-
-  </section>
-
-  <!-- ═══════════════════════════════ FOOTER ═══════════════════════════════ -->
-  <footer class="footer">
-    <div class="footer-left">
-      <svg class="footer-logo" viewBox="0 0 22 22" fill="none">
-        <rect x="0.8" y="0.8" width="20.4" height="20.4" rx="4" stroke="#D6B06A" stroke-width="1.3" fill="none"/>
-        <polygon points="7,5.5 17,11 7,16.5" fill="#C8A060" opacity="0.88"/>
-      </svg>
-      <div class="nova-guard-block">
-        <span class="footer-brand">Nova Guard</span>
-        <div class="footer-status">
-          <div class="dot" id="ng-dot"></div>
-          <span class="footer-on" id="ng-status">ACTIVE</span>
-        </div>
-        <div class="nova-guard-bar"><div class="nova-guard-bar-fill" id="ng-bar"></div></div>
-      </div>
-    </div>
-    <div class="footer-center">
-      Intelligent Limiting. Maximum Loudness. Zero Compromise.
-    </div>
-    <div class="footer-right">
-      <button class="foot-btn" id="delta-btn" type="button">DELTA</button>
-      <button class="foot-btn" id="bypass-btn" type="button">BYPASS</button>
-      <div class="foot-hq">
-        <span>HQ</span>
-        <div class="dot"></div>
-      </div>
-    </div>
-  </footer>
-
-</div>
-</div>
-
-<!-- ═══════════════════════════════ PRESET BROWSER MODAL ═══════════════════════════════ -->
-<div class="preset-overlay" id="preset-overlay">
-  <div class="preset-modal">
-    <div class="pm-header">
-      <div class="pm-title-block">
-        <span class="pm-nova">Nova Apex</span>
-        <span class="pm-title">Factory Mastering Presets</span>
-      </div>
-      <button class="pm-close" id="pm-close" type="button">&#x2715;</button>
-    </div>
-    <div class="pm-cards" id="pm-cards"></div>
-    <div class="pm-footer">
-      <button class="pm-btn pm-btn-cancel" id="pm-cancel" type="button">Cancel</button>
-      <button class="pm-btn pm-btn-load" id="pm-load" type="button">Load Preset</button>
     </div>
   </div>
+
+  <div class="deck">
+    <div class="group">
+      <div class="cap">Push</div>
+      <div class="knobs">
+        <div class="knob hero" data-param="gain" data-size="66"><svg></svg><span class="name">GAIN</span><span class="val num"></span></div>
+        <div class="knob" data-param="drive" data-size="50"><svg></svg><span class="name">DRIVE</span><span class="val num"></span></div>
+      </div>
+    </div>
+    <div class="group">
+      <div class="cap" style="text-align:center">Style</div>
+      <div class="styles" id="styles">
+        <button>Clean</button><button>Punch</button><button>Smooth</button><button>Loud</button><button>Analog</button><button>Master</button>
+      </div>
+      <div class="styledesc" id="styleDesc"></div>
+      <div class="knobs" style="gap:22px; justify-content:center">
+        <div class="knob" data-param="lookahead" data-size="46"><svg></svg><span class="name">LOOKAHEAD</span><span class="val num"></span></div>
+        <div class="knob" data-param="attack" data-size="46"><svg></svg><span class="name">ATTACK</span><span class="val num"></span></div>
+        <div class="knob" data-param="release" data-size="46"><svg></svg><span class="name">RELEASE</span><span class="val num"></span></div>
+      </div>
+    </div>
+    <div class="group">
+      <div class="cap" style="text-align:right">Output</div>
+      <div class="knobs">
+        <div class="knob" data-param="outputGain" data-size="50"><svg></svg><span class="name">LOUDNESS</span><span class="val num"></span></div>
+        <div class="knob hero" data-param="ceiling" data-size="66"><svg></svg><span class="name">CEILING</span><span class="val num"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="mini" title="Let transient attacks through a little more">Transient<div class="slider" data-param="transientPreserve"><div class="f"></div><div class="h"></div></div><span class="num" data-readout="transientPreserve">0%</span></div>
+    <div class="mini" title="Limit less when the bass is doing the pushing">Low end<div class="slider" data-param="lowEndProtect"><div class="f"></div><div class="h"></div></div><span class="num" data-readout="lowEndProtect">0%</span></div>
+    <div class="tog" data-param="link" title="One gain for both channels (keeps the stereo image steady)"><div class="sw"></div>Link</div>
+    <div class="mini">OS<div class="seg" data-param="oversample" data-count="4"><span>1×</span><span>2×</span><span>4×</span><span>8×</span></div></div>
+    <div class="mini">Dither<div class="seg" id="ditherSeg"><span data-bits="0">Off</span><span data-bits="16">16</span><span data-bits="24">24</span></div></div>
+    <div class="tog" data-param="ispProtect" title="Catch peaks that happen between samples"><div class="sw"></div>True peak</div>
+    <div class="tog" data-param="smartRelease" title="Faster release on busy transients, less pumping"><div class="sw"></div>Smart release</div>
+    <div class="tog" data-param="safeMode" title="Softer knee, extra 0.3 dB of headroom"><div class="sw"></div>Safe</div>
+    <div class="guard" id="guard" title="Nova Guard slows the release when it hears pumping"><span class="dot"></span><span id="guardTxt">Nova Guard</span></div>
+  </div>
+</div>
 </div>
 
-<script>
-(() => {
-'use strict';
-
-// ══════════════════════════ PARAM STATE ══════════════════════════
-const PARAMS = {
-  gain:             { min: -24,  max: 24,   def: 0,      fmt: v => v.toFixed(1) + ' dB' },
-  drive:            { min: 0,    max: 100,  def: 0,      fmt: v => v.toFixed(0) + ' %' },
-  ceiling:          { min: -3,   max: 0,    def: -0.1,   fmt: v => v.toFixed(1) + ' dBTP' },
-  outputGain:       { min: -24,  max: 24,   def: 0,      fmt: v => v.toFixed(1) + ' dB' },
-  attack:           { min: 0.1,  max: 100,  def: 1.5,    fmt: v => v.toFixed(2) + ' ms' },
-  release:          { min: 10,   max: 5000, def: 120,    fmt: v => Math.round(v) + ' ms' },
-  lookahead:        { min: 0,    max: 5,    def: 5,      fmt: v => v.toFixed(2) + ' ms' },
-  transientPreserve:{ min: 0,    max: 100,  def: 0,      fmt: v => v.toFixed(0) + ' %' },
-  lowEndProtect:    { min: 0,    max: 100,  def: 0,      fmt: v => v.toFixed(0) + ' %' },
-  link:             { min: 0,    max: 100,  def: 100,    fmt: v => v.toFixed(0) + ' %' },
-  outputDither:     { min: 0,    max: 100,  def: 50,     fmt: v => v.toFixed(0) + ' %' },
+<script type="module">
+// ── Parameter model (ranges mirror createParameterLayout in PluginProcessor.cpp) ──
+const DEF = {
+  gain:              { start: -24, end: 24, skew: 1,   def: 0,    fmt: v => (v >= 0 ? "+" : "") + v.toFixed(1) + " dB" },
+  drive:             { start: 0,   end: 10, skew: 1,   def: 0,    fmt: v => v.toFixed(1) },
+  ceiling:           { start: -3,  end: 0,  skew: 1,   def: -0.1, fmt: v => v.toFixed(2).replace("-", "−") + " dBTP" },
+  outputGain:        { start: -24, end: 24, skew: 1,   def: 0,    fmt: v => (v >= 0 ? "+" : "") + v.toFixed(1) + " dB" },
+  style:             { start: 0,   end: 5,  skew: 1,   def: 0 },
+  attack:            { start: 0.1, end: 50, skew: 0.5, def: 1,    fmt: v => v.toFixed(v < 10 ? 1 : 0) + " ms" },
+  release:           { start: 10,  end: 1000, skew: 0.4, def: 100, fmt: v => Math.round(v) + " ms" },
+  lookahead:         { start: 0,   end: 20, skew: 1,   def: 5,    fmt: v => v.toFixed(1) + " ms" },
+  oversample:        { start: 0,   end: 3,  skew: 1,   def: 1 },
+  link:              { start: 0,   end: 1,  skew: 1,   def: 1 },
+  dither:            { start: 0,   end: 1,  skew: 1,   def: 0 },
+  transientPreserve: { start: 0,   end: 1,  skew: 1,   def: 0,    fmt: v => Math.round(v * 100) + "%" },
+  lowEndProtect:     { start: 0,   end: 1,  skew: 1,   def: 0,    fmt: v => Math.round(v * 100) + "%" },
+  loudnessTarget:    { start: -23, end: -6, skew: 1,   def: -14 },
+  ispProtect:        { start: 0,   end: 1,  skew: 1,   def: 1 },
+  smartRelease:      { start: 0,   end: 1,  skew: 1,   def: 0 },
+  safeMode:          { start: 0,   end: 1,  skew: 1,   def: 0 },
+  bypass:            { start: 0,   end: 1,  skew: 1,   def: 0 },
 };
+const toNorm = (id, v) => { const d = DEF[id]; return Math.pow(Math.min(1, Math.max(0, (v - d.start) / (d.end - d.start))), d.skew); };
+const toVal  = (id, n) => { const d = DEF[id]; return d.start + (d.end - d.start) * Math.pow(Math.min(1, Math.max(0, n)), 1 / d.skew); };
 
-const state = {};
-Object.entries(PARAMS).forEach(([id, p]) => { state[id] = p.def; });
+const values = {};
+for (const id in DEF) values[id] = DEF[id].def;
+const listeners = [];
+const onChange = fn => listeners.push(fn);
+const emitLocal = id => listeners.forEach(fn => fn(id));
 
-let dragInfo = null;
-
-// ══════════════════════════ NATIVE FUNCTION BRIDGE ══════════════════════════
-// JUCE 8 exposes window.__JUCE__ (uppercase). Fire-and-forget native calls.
-let _apexCallId = 0;
-function callApexMode(mode, value) {
+// ── JUCE bridge (falls back to a local preview when opened in a browser) ──
+let Juce = null, apexSetMode = null;
+const states = {};
+if (window.__JUCE__) {
   try {
-    if (typeof window.__JUCE__ !== 'undefined' && window.__JUCE__.backend) {
-      window.__JUCE__.backend.emitEvent('__juce__invoke', {
-        name: 'apexSetMode',
-        params: [mode, value],
-        resultId: _apexCallId++
-      });
+    Juce = await import("./js/juce/index.js");
+    apexSetMode = Juce.getNativeFunction("apexSetMode");
+    for (const id in DEF) {
+      const s = Juce.getSliderState(id);
+      states[id] = s;
+      s.valueChangedEvent.addListener(() => { values[id] = s.getScaledValue(); emitLocal(id); });
+      s.propertiesChangedEvent.addListener(() => { values[id] = s.getScaledValue(); emitLocal(id); });
     }
-  } catch (_) {}
+  } catch (e) { console.warn("JUCE bridge unavailable", e); }
 }
+const callMode = (mode, value) => { try { apexSetMode && apexSetMode(mode, value); } catch (_) {} };
 
-// ══════════════════════════ JUCE RELAY ══════════════════════════
-// JUCE 8: use window.__JUCE__.getSliderState(id) / slider.setScaledValue(norm)
-function getJUCESlider(id) {
-  try {
-    if (typeof window.__JUCE__ !== 'undefined' && window.__JUCE__.getSliderState)
-      return window.__JUCE__.getSliderState(id);
-  } catch (_) {}
-  return null;
-}
-
-function emitJUCE(id, value, evType) {
-  try {
-    const p = PARAMS[id]; if (!p) return;
-    const norm = Math.max(0, Math.min(1, (value - p.min) / (p.max - p.min)));
-    const slider = getJUCESlider(id);
-    if (slider) {
-      if (evType === 'gestureStart' && typeof slider.sliderDragStarted === 'function')
-        slider.sliderDragStarted();
-      else if (evType === 'gestureEnd' && typeof slider.sliderDragEnded === 'function')
-        slider.sliderDragEnded();
-      if (typeof slider.setScaledValue === 'function')
-        slider.setScaledValue(norm);
-    }
-  } catch (_) {}
-}
-
-function hookJUCERelays() {
-  Object.keys(PARAMS).forEach(id => {
-    try {
-      const slider = getJUCESlider(id);
-      if (slider && slider.valueChangedEvent) {
-        slider.valueChangedEvent.addListener(() => {
-          const p = PARAMS[id]; if (!p) return;
-          state[id] = p.min + slider.getScaledValue() * (p.max - p.min);
-          updateKnobsForParam(id);
-          if (id === 'style') setStyle(Math.round(state[id]));
-        });
-      }
-    } catch (_) {}
-  });
-
-  // Feature toggle buttons ↔ DAW param sync (ispProtect, smartRelease, safeMode)
-  const FEAT_RELAYS = [
-    { id: 'isp-btn',      param: 'ispProtect'   },
-    { id: 'smartrel-btn', param: 'smartRelease'  },
-    { id: 'safe-btn',     param: 'safeMode'      },
-  ];
-  FEAT_RELAYS.forEach(({ id, param }) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    try {
-      const slider = getJUCESlider(param);
-      if (slider && slider.valueChangedEvent) {
-        slider.valueChangedEvent.addListener(() => {
-          el.classList.toggle('active', slider.getScaledValue() > 0.5);
-        });
-      }
-    } catch (_) {}
-  });
-}
-
-// ══════════════════════════ KNOB ARC ══════════════════════════
-const ARC_TRAVEL = 270; // degrees
-const ARC_START  = 135; // degrees from 3-o-clock (CSS: bottom start)
-const CIRC_LG    = 2 * Math.PI * 26; // r=26 for large knobs
-const CIRC_SM    = 2 * Math.PI * 18; // r=18 for small knobs
-
-function normToTurnDeg(n) {
-  // -135deg = min, +135deg = max
-  return -135 + n * 270;
-}
-
-function normToArcDash(n, circ) {
-  const filled = n * (ARC_TRAVEL / 360) * circ;
-  return filled + ' ' + circ;
-}
-
-function syncKnob(knobEl, id) {
-  const p = PARAMS[id]; if (!p) return;
-  const v = state[id];
-  const n = Math.max(0, Math.min(1, (v - p.min) / (p.max - p.min)));
-
-  const ptr = knobEl.querySelector('.knob-ptr');
-  if (ptr) ptr.style.setProperty('--turn', normToTurnDeg(n) + 'deg');
-
-  const arcFill = knobEl.querySelector('.arc-fill');
-  if (arcFill) {
-    const isSmall = knobEl.classList.contains('sm');
-    const circ = isSmall ? CIRC_SM : CIRC_LG;
-    arcFill.setAttribute('stroke-dasharray', normToArcDash(n, circ));
+function setParam (id, v, gesture) {
+  const d = DEF[id];
+  v = Math.min(d.end, Math.max(d.start, v));
+  values[id] = v;
+  const s = states[id];
+  if (s) {
+    if (gesture === "start") s.sliderDragStarted();
+    s.setNormalisedValue(toNorm(id, v));
+    if (gesture === "end") s.sliderDragEnded();
   }
-
-  document.querySelectorAll('[data-readout="' + id + '"]').forEach(rd => { rd.textContent = p.fmt(v); });
+  emitLocal(id);
 }
+const setOnce = (id, v) => setParam(id, v, "both") || (states[id] && states[id].sliderDragEnded());
+function setDiscrete (id, v) { const s = states[id]; if (s) s.sliderDragStarted(); setParam(id, v); if (s) s.sliderDragEnded(); }
 
-function updateKnobsForParam(id) {
-  document.querySelectorAll('.knob[data-param="' + id + '"]').forEach(k => syncKnob(k, id));
+// ── Fit the 1000×625 layout to whatever size the window is ──
+const stage = document.getElementById("stage");
+function fit () {
+  const k = Math.min(window.innerWidth / 1000, window.innerHeight / 625);
+  stage.style.transform = `scale(${k})`;
+  stage.style.left = Math.max(0, (window.innerWidth - 1000 * k) / 2) + "px";
+  stage.style.top = Math.max(0, (window.innerHeight - 625 * k) / 2) + "px";
 }
+window.addEventListener("resize", fit); fit();
+const scaleNow = () => Math.min(window.innerWidth / 1000, window.innerHeight / 625);
 
-// Init knobs
-document.querySelectorAll('.knob[data-param]').forEach(knobEl => {
-  const id = knobEl.dataset.param;
-  if (!PARAMS[id]) return;
-  syncKnob(knobEl, id);
-
-  knobEl.addEventListener('pointerdown', e => {
+// ── Knobs ──
+function drawKnob (el) {
+  const id = el.dataset.param, size = +el.dataset.size, n = toNorm(id, values[id]);
+  const r = size / 2 - 5, cx = size / 2, cy = size / 2;
+  const a0 = Math.PI * 0.75, a1 = a0 + Math.PI * 1.5 * n, aEnd = a0 + Math.PI * 1.5;
+  const pt = a => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  const arc = (from, to) => { const [x0, y0] = pt(from), [x1, y1] = pt(to); return `M${x0} ${y0} A${r} ${r} 0 ${to - from > Math.PI ? 1 : 0} 1 ${x1} ${y1}`; };
+  const ix = cx + (r - 9) * Math.cos(a1), iy = cy + (r - 9) * Math.sin(a1);
+  const svg = el.querySelector("svg");
+  svg.setAttribute("width", size); svg.setAttribute("height", size);
+  svg.innerHTML = `<path d="${arc(a0, aEnd)}" stroke="#23252d" stroke-width="3.5" fill="none" stroke-linecap="round"/>`
+    + (n > 0.002 ? `<path d="${arc(a0, a1)}" stroke="#9c7dff" stroke-width="3.5" fill="none" stroke-linecap="round"/>` : "")
+    + `<circle cx="${cx}" cy="${cy}" r="${r - 6}" fill="#1a1b21" stroke="#2a2c35"/>`
+    + `<line x1="${cx}" y1="${cy}" x2="${ix}" y2="${iy}" stroke="#e6e7ec" stroke-width="2" stroke-linecap="round"/>`;
+  el.querySelector(".val").textContent = DEF[id].fmt(values[id]);
+}
+document.querySelectorAll(".knob").forEach(el => {
+  const id = el.dataset.param;
+  let drag = null;
+  el.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return;
     e.preventDefault();
-    knobEl.setPointerCapture(e.pointerId);
-    dragInfo = { id, knobEl, lastY: e.clientY };
-    emitJUCE(id, state[id], 'gestureStart');
+    el.setPointerCapture(e.pointerId);
+    drag = { y: e.clientY, n: toNorm(id, values[id]) };
+    if (states[id]) states[id].sliderDragStarted();
   });
-
-  knobEl.addEventListener('pointermove', e => {
-    if (!dragInfo || dragInfo.id !== id) return;
-    const p = PARAMS[id];
-    const dy = dragInfo.lastY - e.clientY;   // positive = dragged up = increase
-    dragInfo.lastY = e.clientY;
-    const range = p.max - p.min;
-    const sens = e.shiftKey ? 0.002 : 0.007;
-    state[id] = Math.max(p.min, Math.min(p.max, state[id] + dy * range * sens));
-    syncKnob(knobEl, id);
-    emitJUCE(id, state[id], 'valueChanged');
+  el.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const sens = (e.shiftKey ? 0.0012 : 0.005) / scaleNow();
+    drag.n = Math.min(1, Math.max(0, drag.n + (drag.y - e.clientY) * sens));
+    drag.y = e.clientY;
+    setParam(id, toVal(id, drag.n));
   });
+  const end = () => { if (drag) { drag = null; if (states[id]) states[id].sliderDragEnded(); } };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  el.addEventListener("dblclick", () => setDiscrete(id, DEF[id].def));
+  el.addEventListener("wheel", e => { e.preventDefault(); setDiscrete(id, toVal(id, toNorm(id, values[id]) - Math.sign(e.deltaY) * 0.01)); }, { passive: false });
+  drawKnob(el);
+  onChange(p => { if (p === id) drawKnob(el); });
+});
 
-  const endDrag = () => {
-    if (dragInfo && dragInfo.id === id) {
-      emitJUCE(id, state[id], 'gestureEnd');
-      dragInfo = null;
-    }
+// ── Footer sliders ──
+document.querySelectorAll(".mini .slider").forEach(el => {
+  const id = el.dataset.param;
+  const draw = () => {
+    const n = toNorm(id, values[id]);
+    el.querySelector(".f").style.width = (n * 100) + "%";
+    el.querySelector(".h").style.left = (n * 100) + "%";
+    document.querySelectorAll(`[data-readout="${id}"]`).forEach(r => r.textContent = DEF[id].fmt(values[id]));
   };
-  knobEl.addEventListener('pointerup', endDrag);
-  knobEl.addEventListener('pointercancel', endDrag);
+  let dragging = false;
+  const at = e => { const b = el.getBoundingClientRect(); setParam(id, toVal(id, (e.clientX - b.left) / b.width)); };
+  el.addEventListener("pointerdown", e => { e.preventDefault(); el.setPointerCapture(e.pointerId); dragging = true; if (states[id]) states[id].sliderDragStarted(); at(e); });
+  el.addEventListener("pointermove", e => { if (dragging) at(e); });
+  const end = () => { if (dragging) { dragging = false; if (states[id]) states[id].sliderDragEnded(); } };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+  el.addEventListener("dblclick", () => setDiscrete(id, DEF[id].def));
+  draw(); onChange(p => { if (p === id) draw(); });
 });
 
-// ══════════════════════════ STYLE SELECTOR ══════════════════════════
-const STYLE_NAMES = ['CLEAN','PUNCH','SMOOTH','LOUD','ANALOG','MASTER'];
-const STYLE_PERSONALITY = [
-  'Maximum transparency · Minimal harmonic enhancement · Fast true peak protection',
-  'Preserves transient attack · Slightly slower onset limiting · More dynamic impact',
-  'Softer release contour · Less audible gain reduction · Natural breath between peaks',
-  'Highest loudness density · Aggressive gain riding · Maximum output energy',
-  'Harmonic enhancement · Subtle saturation before limiting · Warm analog character',
-  'Balanced hybrid mode · True peak priority · Smooth release · Recommended for final masters',
+// ── Toggles ──
+document.querySelectorAll(".tog[data-param]").forEach(el => {
+  const id = el.dataset.param;
+  const draw = () => el.classList.toggle("on", values[id] > 0.5);
+  el.addEventListener("click", () => setDiscrete(id, values[id] > 0.5 ? 0 : 1));
+  draw(); onChange(p => { if (p === id) draw(); });
+});
+
+// ── Segmented: oversampling ──
+document.querySelectorAll(".seg[data-param]").forEach(el => {
+  const id = el.dataset.param;
+  const spans = [...el.querySelectorAll("span")];
+  const draw = () => spans.forEach((s, i) => s.classList.toggle("on", Math.round(values[id]) === i));
+  spans.forEach((s, i) => s.addEventListener("click", () => setDiscrete(id, i)));
+  draw(); onChange(p => { if (p === id) draw(); });
+});
+
+// ── Dither (bit depth lives in the processor; the Dither parameter mirrors on/off) ──
+const ditherSpans = [...document.querySelectorAll("#ditherSeg span")];
+let ditherBits = 0;
+const drawDither = () => ditherSpans.forEach(s => s.classList.toggle("on", +s.dataset.bits === ditherBits));
+ditherSpans.forEach(s => s.addEventListener("click", () => {
+  ditherBits = +s.dataset.bits;
+  callMode("ditherBits", ditherBits);
+  setDiscrete("dither", ditherBits > 0 ? 1 : 0);
+  drawDither();
+}));
+onChange(p => { if (p === "dither" && values.dither < 0.5 && ditherBits !== 0) { ditherBits = 0; callMode("ditherBits", 0); drawDither(); } });
+drawDither();
+
+// ── Style ──
+const STYLES = [
+  ["Clean",  "transparent, follows the ceiling exactly"],
+  ["Punch",  "slower attack lets the hit of drums through"],
+  ["Smooth", "gentler and slower, for vocals and acoustic mixes"],
+  ["Loud",   "fast and firm, for modern pop, hip-hop and EDM"],
+  ["Analog", "soft knee with warm Nova Heat saturation"],
+  ["Master", "balanced, true-peak first — the safe all-rounder"],
 ];
-let currentStyle = 0;
-
-function setStyle(idx) {
-  currentStyle = Math.max(0, Math.min(5, idx));
-  document.querySelectorAll('.style-item').forEach(el => {
-    el.classList.toggle('active', parseInt(el.dataset.style) === currentStyle);
-  });
-  document.querySelectorAll('.style-pill').forEach(el => {
-    el.classList.toggle('active', parseInt(el.dataset.style) === currentStyle);
-  });
-  const pd = document.getElementById('style-personality');
-  if (pd) pd.innerHTML = `<strong>${STYLE_NAMES[currentStyle]}</strong>${STYLE_PERSONALITY[currentStyle]}`;
-  emitJUCE('style', currentStyle, 'valueChanged');
+const styleBtns = [...document.querySelectorAll("#styles button")];
+function drawStyle () {
+  const s = Math.round(values.style);
+  styleBtns.forEach((b, i) => b.classList.toggle("on", i === s));
+  document.getElementById("styleDesc").innerHTML = `<b>${STYLES[s][0]}</b> — ${STYLES[s][1]}`;
 }
+styleBtns.forEach((b, i) => b.addEventListener("click", () => setDiscrete("style", i)));
+drawStyle(); onChange(p => { if (p === "style") drawStyle(); });
 
-document.querySelectorAll('.style-item').forEach(el => {
-  el.addEventListener('click', () => setStyle(parseInt(el.dataset.style)));
-});
-document.querySelectorAll('.style-pill').forEach(el => {
-  el.addEventListener('click', () => setStyle(parseInt(el.dataset.style)));
-});
-const stylePrevEl = document.getElementById('style-prev');
-const styleNextEl = document.getElementById('style-next');
-if (stylePrevEl) stylePrevEl.addEventListener('click', () => setStyle(currentStyle - 1));
-if (styleNextEl) styleNextEl.addEventListener('click', () => setStyle(currentStyle + 1));
-
-// ══════════════════════════ PRESETS ══════════════════════════
-// Order matches kPresets[] in PluginProcessor.cpp exactly
+// ── Presets ──
 const PRESETS = [
-  'Modern Master',
-  'Streaming Ready',
-  'Competitive Loud',
-  'Punch Preserve',
-  'Analog Finish',
-  'Smooth Vocal Master',
-  'Mix Bus Preview',
-  'Ultra Safe Delivery',
+  ["Modern Master",       "Balanced starting point for any genre"],
+  ["Streaming Ready",     "Spotify / Apple delivery, conservative true peak"],
+  ["Competitive Loud",    "Maximum density — pop, hip-hop, EDM"],
+  ["Punch Preserve",      "Keeps transients and low-end impact"],
+  ["Analog Finish",       "Warmth and glue from Nova Heat"],
+  ["Smooth Vocal Master", "Softer release — R&B, pop, singer-songwriter"],
+  ["Mix Bus Preview",     "Light limiting while you mix"],
+  ["Ultra Safe Delivery", "−1 dBTP, safe mode — broadcast, film, clients"],
 ];
-
-// Style index each preset activates (matches kPresets[].style)
-const PRESET_STYLES = [5, 0, 3, 1, 4, 2, 5, 0]; // Master, Clean, Loud, Punch, Analog, Smooth, Master, Clean
-
 let presetIdx = 0;
-
-function setPreset(idx) {
-  presetIdx = ((idx % PRESETS.length) + PRESETS.length) % PRESETS.length;
-  document.getElementById('preset-name').textContent = PRESETS[presetIdx];
-
-  // Tell JUCE to load this factory preset (triggers all param updates via relays)
-  callApexMode('loadPreset', presetIdx);
-
-  // Visually switch style pill immediately — don't wait for relay callback
-  setStyle(PRESET_STYLES[presetIdx]);
+const menu = document.getElementById("presetMenu");
+menu.innerHTML = PRESETS.map((p, i) => `<div data-i="${i}">${p[0]}<small>${p[1]}</small></div>`).join("");
+function loadPreset (i) {
+  presetIdx = (i + PRESETS.length) % PRESETS.length;
+  document.getElementById("presetName").textContent = PRESETS[presetIdx][0];
+  callMode("loadPreset", presetIdx);
+  if (!Juce) previewPreset(presetIdx);
 }
+document.getElementById("presetName").addEventListener("click", e => { e.stopPropagation(); menu.classList.toggle("open"); });
+menu.addEventListener("click", e => { const d = e.target.closest("[data-i]"); if (d) { loadPreset(+d.dataset.i); menu.classList.remove("open"); } });
+document.addEventListener("click", () => menu.classList.remove("open"));
+document.getElementById("prevPreset").addEventListener("click", () => loadPreset(presetIdx - 1));
+document.getElementById("nextPreset").addEventListener("click", () => loadPreset(presetIdx + 1));
 
-document.getElementById('preset-prev').addEventListener('click', () => setPreset(presetIdx - 1));
-document.getElementById('preset-next').addEventListener('click', () => setPreset(presetIdx + 1));
-// preset-trigger opens the modal — wired below after modal HTML is parsed
+// ── A / B ──
+const AB_PARAMS = Object.keys(DEF).filter(id => id !== "bypass");
+const slots = { A: null, B: null };
+let slot = "A";
+function switchSlot (to) {
+  if (to === slot) return;
+  slots[slot] = Object.fromEntries(AB_PARAMS.map(id => [id, values[id]]));
+  if (slots[to]) for (const id of AB_PARAMS) setDiscrete(id, slots[to][id]);
+  slot = to;
+  document.getElementById("abA").classList.toggle("on", slot === "A");
+  document.getElementById("abB").classList.toggle("on", slot === "B");
+}
+document.getElementById("abA").addEventListener("click", () => switchSlot("A"));
+document.getElementById("abB").addEventListener("click", () => switchSlot("B"));
 
-// ══════════════════════════ OVERSAMPLE ══════════════════════════
-document.getElementById('oversample-btns').addEventListener('click', e => {
-  const btn = e.target.closest('.stack-btn'); if (!btn) return;
-  const ov = parseInt(btn.dataset.ov);
-  document.querySelectorAll('#oversample-btns .stack-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  emitJUCE('oversample', ov, 'valueChanged');
+// ── Power (Bypass) ──
+const powerBtn = document.getElementById("powerBtn"), pluginEl = document.querySelector(".plugin");
+const drawPower = () => { const by = values.bypass > 0.5; powerBtn.classList.toggle("off", by); pluginEl.classList.toggle("bypassed", by); powerBtn.title = by ? "Bypassed — click to turn Apex on" : "On — click to bypass"; };
+powerBtn.addEventListener("click", () => setDiscrete("bypass", values.bypass > 0.5 ? 0 : 1));
+onChange(p => { if (p === "bypass") drawPower(); });
+drawPower();
+
+// ── Match level / Delta ──
+let matchOn = false, deltaOn = false;
+document.getElementById("matchBtn").addEventListener("click", () => {
+  matchOn = !matchOn; callMode("smartLoudness", matchOn);
+  document.getElementById("matchBtn").classList.toggle("on", matchOn);
+});
+document.getElementById("deltaBtn").addEventListener("click", () => {
+  deltaOn = !deltaOn; callMode("delta", deltaOn);
+  document.getElementById("deltaBtn").classList.toggle("on", deltaOn);
+  document.getElementById("deltaBadge").classList.toggle("on", deltaOn);
 });
 
-// ══════════════════════════ DITHER ══════════════════════════
-document.getElementById('dither-btns').addEventListener('click', e => {
-  const btn = e.target.closest('.stack-btn'); if (!btn) return;
-  const d = parseInt(btn.dataset.dith);
-  document.querySelectorAll('#dither-btns .stack-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  emitJUCE('dither', d, 'valueChanged');
-});
+// ── Loudness targets ──
+const chips = [...document.querySelectorAll("#targets .chip")];
+let chosenChip = null;
+const drawChips = () => chips.forEach(c => c.classList.toggle("on", c === chosenChip || (!chosenChip && +c.dataset.t === Math.round(values.loudnessTarget) && !c.dataset.yt)));
+chips.forEach(c => c.addEventListener("click", () => { chosenChip = c; setDiscrete("loudnessTarget", +c.dataset.t); drawChips(); }));
+onChange(p => { if (p === "loudnessTarget") { if (chosenChip && +chosenChip.dataset.t !== Math.round(values.loudnessTarget)) chosenChip = null; drawChips(); } });
+drawChips();
 
-// ══════════════════════════ FEATURE TOGGLES (ISP / SMART RELEASE / SAFE MODE) ══════════════════════════
-[
-  { id: 'isp-btn',      param: 'ispProtect',   defaultOn: true  },
-  { id: 'smartrel-btn', param: 'smartRelease',  defaultOn: false },
-  { id: 'safe-btn',     param: 'safeMode',      defaultOn: false },
-].forEach(({ id, param, defaultOn }) => {
+// ── Ceiling tag ──
+const ceilTag = document.getElementById("ceilTag");
+onChange(p => { if (p === "ceiling") ceilTag.textContent = "Ceiling " + DEF.ceiling.fmt(values.ceiling); });
+ceilTag.textContent = "Ceiling " + DEF.ceiling.fmt(values.ceiling);
+
+// ── Telemetry: meters, history, loudness ──
+const dbOf = g => 20 * Math.log10(Math.max(1e-6, g));
+const meterPos = db => Math.min(1, Math.max(0, (db + 48) / 48));   // −48..0 dBFS
+const hist = [];   // { inDb, outDb, grDb }
+const HMAX = 600;
+let peakHold = { inL: -100, inR: -100, outL: -100, outR: -100 };
+const shortWin = [];        // momentary readings, last 3 s
+const integ = { sum: 0, n: 0, all: [] };
+let maxTp = -100;
+
+function setBar (id, db, peakDb) {
   const el = document.getElementById(id);
-  if (!el) return;
-  // Sync initial state
-  if (defaultOn) el.classList.add('active');
-  el.addEventListener('click', () => {
-    const isOn = el.classList.toggle('active');
-    // 0..1 bool param: send 1 or 0 normalised
-    emitJUCE(param, isOn ? 1 : 0, 'valueChanged');
-  });
-  // Listen for DAW parameter changes (e.g. preset load, automation)
-  try {
-    const relay = window['__juce__slider' + param];
-    if (relay && relay.addParameterChangeListener) {
-      relay.addParameterChangeListener(norm => {
-        el.classList.toggle('active', norm > 0.5);
-      });
-    }
-  } catch (_) {}
-});
-
-// ══════════════════════════ POWER / TOGGLE BUTTONS ══════════════════════════
-['tp-power','lep-power','auto-btn','bypass-btn'].forEach(id => {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.addEventListener('click', () => el.classList.toggle('active'));
-});
-
-// DELTA — hears what the limiter removes; calls native function to enable delta mode
-const deltaBtn = document.getElementById('delta-btn');
-if (deltaBtn) {
-  deltaBtn.addEventListener('click', () => {
-    const isActive = deltaBtn.classList.toggle('active');
-    callApexMode('delta', isActive);
-  });
+  el.querySelector(".fill").style.height = (meterPos(db) * 100) + "%";
+  const pk = el.querySelector(".peak"); if (pk) pk.style.bottom = (meterPos(peakDb) * 100) + "%";
 }
+const fmtDb = d => d <= -60 ? "−∞" : (d > 0 ? "+" : "") + d.toFixed(1).replace("-", "−");
 
-// SMART LOUDNESS MATCH
-const slmBtn = document.getElementById('slm-btn');
-if (slmBtn) {
-  slmBtn.addEventListener('click', () => {
-    const isActive = slmBtn.classList.toggle('active');
-    callApexMode('smartLoudness', isActive);
-  });
-}
+window.updateApexTelemetry = function (t) {
+  const inL = dbOf(t.inputL), inR = dbOf(t.inputR), outL = dbOf(t.outputL), outR = dbOf(t.outputR);
+  for (const [k, v] of [["inL", inL], ["inR", inR], ["outL", outL], ["outR", outR]])
+    peakHold[k] = Math.max(v, peakHold[k] - 0.35);
+  setBar("mInL", inL, peakHold.inL); setBar("mInR", inR, peakHold.inR);
+  setBar("mOutL", outL, peakHold.outL); setBar("mOutR", outR, peakHold.outR);
+  const gr = Math.min(0, t.grDb);
+  document.querySelector("#mGr .fill").style.height = Math.min(100, -gr / 12 * 100) + "%";
+  document.getElementById("vIn").textContent = fmtDb(Math.max(inL, inR));
+  document.getElementById("vOut").textContent = fmtDb(Math.max(outL, outR));
+  document.getElementById("vGr").textContent = gr > -0.05 ? "0.0" : gr.toFixed(1).replace("-", "−");
 
-// btnLink click is handled by js/index.js
+  hist.push({ inDb: Math.max(inL, inR), outDb: Math.max(outL, outR), grDb: gr });
+  if (hist.length > HMAX) hist.shift();
 
-// ══════════════════════════ TP METER SEGMENTS ══════════════════════════
-const TP_SEGS = 16;
-const TP_SCALES = [0,-3,-6,-9,-12,-18,-24,-30,-40];
-// Map dBFS to segment index (16 segs, top = 0 dBFS, bottom = -40 dBFS)
-// segment 0 = bottom (-40), segment 15 = top (0)
-
-function buildTPSegs(wrapperId) {
-  const wrap = document.getElementById(wrapperId);
-  wrap.innerHTML = '';
-  const segs = [];
-  for (let i = 0; i < TP_SEGS; i++) {
-    const seg = document.createElement('div');
-    seg.className = 'tp-seg';
-    wrap.appendChild(seg);
-    segs.push(seg);
+  // Loudness: the plugin sends a ~400 ms reading; short-term = last 3 s, integrated = gated running mean
+  if (t.lufs > -69) {
+    shortWin.push(t.lufs); if (shortWin.length > 90) shortWin.shift();
+    const st = 10 * Math.log10(shortWin.reduce((a, l) => a + Math.pow(10, l / 10), 0) / shortWin.length);
+    document.getElementById("vShort").innerHTML = st.toFixed(1).replace("-", "−") + "<small>LUFS</small>";
+    if (t.lufs > -70) { integ.sum += Math.pow(10, t.lufs / 10); integ.n++; integ.all.push(st); if (integ.all.length > 6000) integ.all.shift(); }
   }
-  return segs;
-}
-
-const tpSegsL = buildTPSegs('tp-segs-l');
-const tpSegsR = buildTPSegs('tp-segs-r');
-
-function updateTPChannel(segs, lin) {
-  const db = lin > 1e-6 ? 20 * Math.log10(lin) : -80;
-  // map -40..0 dBFS -> 0..1
-  const norm = Math.max(0, Math.min(1, (db + 40) / 40));
-  const nOn = Math.round(norm * TP_SEGS);
-  segs.forEach((seg, i) => {
-    seg.className = 'tp-seg';
-    if (i < nOn) {
-      // top 2 segments are hot (i >= 14 = near 0 dBFS)
-      seg.classList.add(i >= 14 ? 'hot' : 'on');
-    }
-  });
-}
-
-// ══════════════════════════ CANVAS SETUP ══════════════════════════
-const waveCanvas = document.getElementById('wave-canvas');
-const waveCtx    = waveCanvas.getContext('2d');
-const grCanvas   = document.getElementById('gr-canvas');
-const grCtx      = grCanvas.getContext('2d');
-
-const HIST = 512;
-const inputBuf  = new Float32Array(HIST);
-const outputBuf = new Float32Array(HIST);
-const grBuf     = new Float32Array(HIST);
-let   histHead  = 0;
-
-// Simulated telemetry for animation
-let simPhase = 0;
-let lastTelemetry = null;
-
-// 60fps smoothing targets — telemetry arrives at 30Hz, canvas draws at RAF
-let _smInL = 0, _smInR = 0, _smOutL = 0, _smOutR = 0, _smGR = 0;
-// Lerp coefficients: fast attack, slow release for natural meter ballistics
-const LERP_ATK = 0.72;   // ~3 frames to reach new peak
-const LERP_REL = 0.18;   // smooth decay
-
-function resizeCanvases() {
-  const ww = document.getElementById('wave-wrap');
-  const gw = document.getElementById('gr-wrap');
-  waveCanvas.width  = ww.clientWidth  || 800;
-  waveCanvas.height = ww.clientHeight || 220;
-  grCanvas.width    = gw.clientWidth  || 800;
-  grCanvas.height   = gw.clientHeight || 60;
-}
-resizeCanvases();
-window.addEventListener('resize', resizeCanvases);
-
-// ── WAVE CANVAS ──
-function drawWave() {
-  const w = waveCanvas.width, h = waveCanvas.height;
-  const ctx = waveCtx;
-  ctx.clearRect(0, 0, w, h);
-
-  // Compute current GR intensity for ambient effects
-  let curGR = 0;
-  for (let i = Math.floor(HIST * 0.88); i < HIST; i++)
-    curGR = Math.max(curGR, grBuf[(histHead + i) % HIST]);
-  const grIntensity = Math.min(1, curGR / 0.6); // 0..1
-
-  // Background: near-black with blue-black tint
-  ctx.fillStyle = '#030407';
-  ctx.fillRect(0, 0, w, h);
-
-  // Ambient glow from center when GR is high — the "heart beating" effect
-  if (grIntensity > 0.05) {
-    const glow = ctx.createRadialGradient(w * 0.5, h * 0.48, 0, w * 0.5, h * 0.48, w * 0.55);
-    glow.addColorStop(0,   `rgba(200,140,40,${grIntensity * 0.055})`);
-    glow.addColorStop(0.5, `rgba(180,120,30,${grIntensity * 0.025})`);
-    glow.addColorStop(1,   'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  // Subtle "loudness target zone" band — -9 to -6 dBFS, always visible
-  const zoneTop = (6 / 22) * h * 0.88 + h * 0.06;
-  const zoneBot = (9 / 22) * h * 0.88 + h * 0.06;
-  ctx.fillStyle = 'rgba(214,176,106,0.028)';
-  ctx.fillRect(0, zoneTop, w, zoneBot - zoneTop);
-
-  // Vertical time grid
-  ctx.strokeStyle = 'rgba(214,176,106,0.055)';
-  ctx.lineWidth = 0.8;
-  for (let t = 1; t < 8; t++) {
-    const x = (t / 8) * w;
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-  }
-
-  // Horizontal dB grid — 0 dB noticeably brighter, others faint
-  const dbLines = [0,-3,-6,-9,-12,-18];
-  dbLines.forEach(db => {
-    const y = (Math.abs(db) / 22) * h * 0.88 + h * 0.06;
-    ctx.strokeStyle = db === 0 ? 'rgba(214,176,106,0.28)' : (db === -9 ? 'rgba(214,176,106,0.09)' : 'rgba(214,176,106,0.065)');
-    ctx.lineWidth = db === 0 ? 1.2 : 0.7;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    // dB labels on the right side
-    if (db !== 0) {
-      ctx.fillStyle = 'rgba(214,176,106,0.28)';
-      ctx.font = '8px "Avenir Next", "Segoe UI", sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText(db + ' dB', w - 5, y - 2);
-    }
-  });
-
-  const mid = h * 0.88;
-
-  // Helper: draw symmetric filled waveform (above + mirror below center)
-  function drawSymmetric(buf, topColor, bottomColor, scaleH) {
-    const cy = h / 2;
-    // Top half
-    ctx.beginPath();
-    ctx.moveTo(0, cy);
-    for (let i = 0; i < HIST; i++) {
-      const idx = (histHead + i) % HIST;
-      const x = (i / (HIST - 1)) * w;
-      ctx.lineTo(x, cy - buf[idx] * scaleH);
-    }
-    ctx.lineTo(w, cy);
-    ctx.closePath();
-    ctx.fillStyle = topColor;
-    ctx.fill();
-
-    // Bottom mirror
-    ctx.beginPath();
-    ctx.moveTo(0, cy);
-    for (let i = 0; i < HIST; i++) {
-      const idx = (histHead + i) % HIST;
-      const x = (i / (HIST - 1)) * w;
-      ctx.lineTo(x, cy + buf[idx] * scaleH * 0.72);
-    }
-    ctx.lineTo(w, cy);
-    ctx.closePath();
-    ctx.fillStyle = bottomColor;
-    ctx.fill();
-  }
-
-  // Center line
-  ctx.strokeStyle = 'rgba(200,160,96,0.10)';
-  ctx.lineWidth = 0.8;
-  ctx.beginPath(); ctx.moveTo(0, h/2); ctx.lineTo(w, h/2); ctx.stroke();
-
-  // INPUT waveform — champagne gold, illuminated through black glass
-  const inTop = ctx.createLinearGradient(0, h/2, 0, 0);
-  inTop.addColorStop(0,    'rgba(214,176,106,0.14)');
-  inTop.addColorStop(0.25, 'rgba(218,180,110,0.42)');
-  inTop.addColorStop(0.65, 'rgba(222,184,112,0.58)');
-  inTop.addColorStop(1,    'rgba(226,188,116,0.65)');
-  const inBot = ctx.createLinearGradient(0, h/2, 0, h);
-  inBot.addColorStop(0, 'rgba(200,168,100,0.20)');
-  inBot.addColorStop(1, 'rgba(160,136,80,0.04)');
-  drawSymmetric(inputBuf, inTop, inBot, h * 0.42);
-
-  // Input edge line — bright, crisp
-  ctx.beginPath();
-  for (let i = 0; i < HIST; i++) {
-    const idx = (histHead + i) % HIST;
-    const x = (i / (HIST - 1)) * w;
-    const y = h/2 - inputBuf[idx] * h * 0.42;
-    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-  }
-  ctx.strokeStyle = 'rgba(234,194,118,0.95)';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-
-  // OUTPUT waveform — cool gray, clearly subordinate but still readable
-  const outTop = ctx.createLinearGradient(0, h/2, 0, 0);
-  outTop.addColorStop(0,   'rgba(80,72,58,0.14)');
-  outTop.addColorStop(0.4, 'rgba(90,82,66,0.42)');
-  outTop.addColorStop(1,   'rgba(100,90,72,0.56)');
-  const outBot = ctx.createLinearGradient(0, h/2, 0, h);
-  outBot.addColorStop(0, 'rgba(74,66,54,0.14)');
-  outBot.addColorStop(1, 'rgba(58,52,42,0.03)');
-  drawSymmetric(outputBuf, outTop, outBot, h * 0.37);
-
-  // Output edge line — visible but clearly secondary
-  ctx.beginPath();
-  for (let i = 0; i < HIST; i++) {
-    const idx = (histHead + i) % HIST;
-    const x = (i / (HIST - 1)) * w;
-    const y = h/2 - outputBuf[idx] * h * 0.37;
-    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-  }
-  ctx.strokeStyle = 'rgba(128,114,92,0.75)';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-
-  // GAIN REDUCTION band
-  const grScale = 0.38 + grIntensity * 0.10;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  for (let i = 0; i < HIST; i++) {
-    const idx = (histHead + i) % HIST;
-    const x = (i / (HIST - 1)) * w;
-    const y = Math.min(h * 0.52, grBuf[idx] * h * grScale);
-    ctx.lineTo(x, y);
-  }
-  ctx.lineTo(w, 0);
-  ctx.closePath();
-  const grFill = ctx.createLinearGradient(0, 0, 0, h * 0.5);
-  const grAlpha = 0.38 + grIntensity * 0.20;
-  grFill.addColorStop(0,    `rgba(200,50,50,${grAlpha})`);
-  grFill.addColorStop(0.45, `rgba(178,40,40,${grAlpha * 0.45})`);
-  grFill.addColorStop(1,    'rgba(140,30,30,0)');
-  ctx.fillStyle = grFill;
-  ctx.fill();
-
-  // GR edge line
-  ctx.beginPath();
-  for (let i = 0; i < HIST; i++) {
-    const idx = (histHead + i) % HIST;
-    const x = (i / (HIST - 1)) * w;
-    const y = Math.min(h * 0.52, grBuf[idx] * h * grScale);
-    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-  }
-  ctx.strokeStyle = `rgba(220,72,72,${0.60 + grIntensity * 0.32})`;
-  ctx.lineWidth = 1.2 + grIntensity * 0.5;
-  ctx.stroke();
-}
-
-// ── GR CANVAS ──
-function drawGR() {
-  const w = grCanvas.width, h = grCanvas.height;
-  const ctx = grCtx;
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#030408';
-  ctx.fillRect(0, 0, w, h);
-
-  // dB scale marks (GR goes downward from 0 at top)
-  const grDbLines = [0, 3, 6, 9, 12, 18];
-  grDbLines.forEach(db => {
-    const y = (db / 20) * h;
-    ctx.strokeStyle = db === 0 ? 'rgba(214,176,106,0.22)' : 'rgba(214,176,106,0.065)';
-    ctx.lineWidth = db === 0 ? 1.2 : 0.7;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-  });
-
-  // Vertical time ticks
-  ctx.strokeStyle = 'rgba(200,160,96,0.04)';
-  ctx.lineWidth = 0.7;
-  for (let t = 1; t < 8; t++) {
-    const x = (t / 8) * w;
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-  }
-
-  // Compute peak GR in last ~10% of history for "current" marker
-  let peakGR = 0;
-  for (let i = Math.floor(HIST * 0.92); i < HIST; i++) {
-    const idx = (histHead + i) % HIST;
-    peakGR = Math.max(peakGR, grBuf[idx]);
-  }
-
-  // Current peak GR for intensity
-  let grPeak = 0;
-  for (let i = 0; i < HIST; i++) grPeak = Math.max(grPeak, grBuf[(histHead + i) % HIST]);
-  const grI = Math.min(1, grPeak / 0.6);
-
-  // GR filled area
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  for (let i = 0; i < HIST; i++) {
-    const idx = (histHead + i) % HIST;
-    const x = (i / (HIST - 1)) * w;
-    const y = Math.min(h * 0.97, (grBuf[idx] / 18) * h);
-    ctx.lineTo(x, y);
-  }
-  ctx.lineTo(w, 0);
-  ctx.closePath();
-  const fillGrad = ctx.createLinearGradient(0, 0, 0, h);
-  fillGrad.addColorStop(0,    `rgba(200,158,72,${0.38 + grI * 0.16})`);
-  fillGrad.addColorStop(0.38, `rgba(180,140,60,${0.15 + grI * 0.06})`);
-  fillGrad.addColorStop(1,    'rgba(140,110,44,0.02)');
-  ctx.fillStyle = fillGrad;
-  ctx.fill();
-
-  // Recovery shading: lighter color in the "return to 0" slope zones
-  // (draw a slightly brighter line on fast release slopes)
-  ctx.beginPath();
-  for (let i = 1; i < HIST; i++) {
-    const idx  = (histHead + i) % HIST;
-    const idxP = (histHead + i - 1) % HIST;
-    const x  = (i / (HIST - 1)) * w;
-    const xP = ((i - 1) / (HIST - 1)) * w;
-    const y  = Math.min(h * 0.97, (grBuf[idx]  / 18) * h);
-    const yP = Math.min(h * 0.97, (grBuf[idxP] / 18) * h);
-    const recovering = grBuf[idxP] > grBuf[idx] && grBuf[idxP] > 0.02;
-    if (recovering) {
-      ctx.strokeStyle = 'rgba(180,220,120,0.35)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(xP, yP); ctx.lineTo(x, y); ctx.stroke();
+  if (integ.n > 10) {
+    const I = 10 * Math.log10(integ.sum / integ.n);
+    document.getElementById("vInt").textContent = I.toFixed(1).replace("-", "−");
+    const target = values.loudnessTarget, diff = I - target;
+    document.getElementById("needle").style.left = Math.min(98, Math.max(0, 50 + diff * 5)) + "%";
+    const ts = document.getElementById("tState");
+    ts.textContent = Math.abs(diff) <= 1 ? "On target" : (diff > 0 ? `${diff.toFixed(1)} LU over` : `${(-diff).toFixed(1)} LU under`);
+    ts.style.color = Math.abs(diff) <= 1 ? "var(--ok)" : "var(--warn)";
+    const sorted = [...integ.all].sort((a, b) => a - b);
+    const q = p => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+    if (sorted.length > 20) document.getElementById("vRange").innerHTML = Math.max(0, q(0.95) - q(0.1)).toFixed(1) + "<small>LU</small>";
+    if (maxTp > -90) {
+      const plr = maxTp - I;
+      document.getElementById("vPlr").innerHTML = plr.toFixed(1) + "<small>dB</small>";
+      document.getElementById("plrBox").classList.toggle("warn", plr < 8);
     }
   }
-
-  // Main GR edge line
-  ctx.beginPath();
-  for (let i = 0; i < HIST; i++) {
-    const idx = (histHead + i) % HIST;
-    const x = (i / (HIST - 1)) * w;
-    const y = Math.min(h * 0.97, (grBuf[idx] / 18) * h);
-    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  if (t.truePeak > -90) {
+    maxTp = Math.max(maxTp, t.truePeak);
+    document.getElementById("vTp").innerHTML = maxTp.toFixed(2).replace("-", "−") + "<small>dBTP</small>";
   }
-  ctx.strokeStyle = `rgba(210,168,82,${0.78 + grI * 0.18})`;
-  ctx.lineWidth = 1.4 + grI * 0.3;
-  ctx.stroke();
+  document.getElementById("tLabel").textContent = "Target " + Math.round(values.loudnessTarget).toString().replace("-", "−") + " LUFS";
 
-  // Current GR marker line (rightmost value)
-  const curIdx = (histHead + HIST - 1) % HIST;
-  const curY = Math.min(h * 0.97, (grBuf[curIdx] / 18) * h);
-  if (grBuf[curIdx] > 0.005) {
-    ctx.strokeStyle = 'rgba(220,180,90,0.5)';
-    ctx.lineWidth = 0.8;
-    ctx.setLineDash([2, 3]);
-    ctx.beginPath(); ctx.moveTo(0, curY); ctx.lineTo(w, curY); ctx.stroke();
-    ctx.setLineDash([]);
-  }
-}
-
-// ══════════════════════════ SIMULATION ══════════════════════════
-function simulateTick() {
-  simPhase += 0.016;
-  // Simulate a mastering-level signal: loud, with occasional transients and GR events
-  const base   = 0.68 + 0.22 * Math.abs(Math.sin(simPhase * 1.3));
-  const trans  = Math.max(0, Math.sin(simPhase * 4.7) * Math.sin(simPhase * 2.1)) * 0.28;
-  const inLin  = Math.min(1.0, base + trans);
-  const grAmt  = Math.max(0, inLin - 0.82) * 2.2 + 0.08 * Math.abs(Math.sin(simPhase * 1.9));
-  const gr     = Math.min(0.55, grAmt);
-  const outLin = Math.max(0, inLin - gr * 0.8);
-
-  inputBuf[histHead]  = inLin;
-  outputBuf[histHead] = outLin;
-  grBuf[histHead]     = gr;
-  histHead = (histHead + 1) % HIST;
-}
-
-// ══════════════════════════ TELEMETRY API ══════════════════════════
-window.updateApexTelemetry = function(data) {
-  lastTelemetry = data;
-  // JUCE sends: inputL, inputR, outputL, outputR, grDb, lufs, truePeak
-  const inL  = data.inputL  || 0;
-  const inR  = data.inputR  || 0;
-  const outL = data.outputL || 0;
-  const outR = data.outputR || 0;
-  const gr   = Math.abs(data.grDb || 0);
-  const lufs = data.lufs     !== undefined ? data.lufs     : -8.7;
-  const tp   = data.truePeak !== undefined ? data.truePeak : -0.3;
-
-  const inLin  = Math.max(inL, inR);
-  const outLin = Math.max(outL, outR);
-  const grNorm = Math.min(1, gr / 18);
-
-  // Set smoothing targets — actual buffer writes happen in frame() at 60fps
-  _smInL  = inLin;
-  _smInR  = inR;
-  _smOutL = outLin;
-  _smOutR = outR;
-  _smGR   = grNorm * 18;
-
-  updateTPChannel(tpSegsL, inL);
-  updateTPChannel(tpSegsR, inR);
-
-  // Loudness readouts
-  document.getElementById('loud-integrated').textContent = lufs.toFixed(1);
-  document.getElementById('loud-short').textContent      = (lufs + 0.8 + Math.random() * 0.3).toFixed(1);
-  document.getElementById('tp-hdr-val').textContent      = tp.toFixed(1);
-  document.getElementById('loud-peak').textContent       = tp.toFixed(1);
-
-  // TP dot color
-  document.getElementById('tp-dot').classList.toggle('red', tp > -1.0);
-
-  // Nova Guard activity
-  const ng = data.novaGuard !== undefined ? data.novaGuard : 0;
-  const ngDot  = document.getElementById('ng-dot');
-  const ngBar  = document.getElementById('ng-bar');
-  const ngStat = document.getElementById('ng-status');
-  if (ngDot) {
-    if (ng > 0.6)      { ngDot.style.background = '#C83030'; ngDot.style.boxShadow = '0 0 6px #C83030'; }
-    else if (ng > 0.2) { ngDot.style.background = '#C89030'; ngDot.style.boxShadow = '0 0 6px #C89030'; }
-    else               { ngDot.style.background = '#44C870'; ngDot.style.boxShadow = '0 0 6px #44C870'; }
-  }
-  if (ngBar) {
-    ngBar.style.width = Math.round(ng * 100) + '%';
-    ngBar.style.background = ng > 0.6 ? '#C83030' : ng > 0.2 ? '#C89030' : '#44C870';
-  }
-  if (ngStat) ngStat.textContent = ng > 0.6 ? 'WORKING' : ng > 0.1 ? 'ACTIVE' : 'ACTIVE';
-
-  // Smart Loudness Match — show gain offset
-  const sm = data.smartMatch !== undefined ? data.smartMatch : 0;
-  const smEl = document.getElementById('slm-readout');
-  if (smEl) smEl.textContent = (sm >= 0 ? '+' : '') + sm.toFixed(1) + ' dB';
-
-  // Sync delta button state + badge
-  if (data.deltaActive !== undefined) {
-    const db = document.getElementById('delta-btn');
-    if (db) db.classList.toggle('active', data.deltaActive);
-    const badge = document.getElementById('delta-badge');
-    if (badge) badge.classList.toggle('visible', data.deltaActive);
-  }
-
-  // Wave panel limiting glow
-  const wavePanel = document.getElementById('wave-panel');
-  if (wavePanel) {
-    const isLimiting = gr > 0.3;
-    wavePanel.classList.toggle('limiting', isLimiting);
-  }
+  document.getElementById("matchVal").textContent = matchOn && Math.abs(t.smartMatch) > 0.05 ? (t.smartMatch > 0 ? "−" : "+") + Math.abs(t.smartMatch).toFixed(1) + " dB" : "";
+  const busy = t.novaGuard > 0.08;
+  document.getElementById("guard").classList.toggle("busy", busy);
+  document.getElementById("guardTxt").textContent = busy ? "Nova Guard: easing release" : "Nova Guard";
 };
+document.getElementById("intBox").addEventListener("click", () => {
+  integ.sum = 0; integ.n = 0; integ.all.length = 0; shortWin.length = 0; maxTp = -100;
+  for (const id of ["vInt"]) document.getElementById(id).textContent = "—";
+  for (const [id, u] of [["vShort", "LUFS"], ["vTp", "dBTP"], ["vRange", "LU"], ["vPlr", "dB"]]) document.getElementById(id).innerHTML = "—<small>" + u + "</small>";
+});
 
-// ══════════════════════════ RENDER LOOP ══════════════════════════
-// Lerp helper: fast attack, slow release ballistics
-function lerpBallistic(cur, target) {
-  const alpha = target > cur ? LERP_ATK : LERP_REL;
-  return cur + (target - cur) * alpha;
+// History drawing
+const canvas = document.getElementById("hist"), ctx = canvas.getContext("2d");
+function drawHist () {
+  const W = canvas.clientWidth, H = canvas.clientHeight, dpr = (window.devicePixelRatio || 1) * scaleNow();
+  if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const ceilDb = values.ceiling, top = 34, bottom = H - 22;
+  const yOf = db => { const n = Math.min(1.12, Math.max(0, (db + 36) / (ceilDb + 36))); return bottom - n * (bottom - top); };
+  ctx.strokeStyle = "#16171c"; ctx.lineWidth = 1;
+  for (let i = 1; i < 8; i++) { const x = W * i / 8; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (const db of [-6, -12, -18, -24]) { const y = yOf(ceilDb + db); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ceilTag.style.top = (top - 14) + "px";
+  const step = W / HMAX, x0 = W - hist.length * step;
+  const area = (key, fillStyle, strokeStyle) => {
+    if (hist.length < 2) return;
+    ctx.beginPath(); ctx.moveTo(x0, bottom + 22);
+    hist.forEach((h, i) => ctx.lineTo(x0 + i * step, yOf(h[key])));
+    ctx.lineTo(W, bottom + 22); ctx.closePath(); ctx.fillStyle = fillStyle; ctx.fill();
+    if (strokeStyle) { ctx.beginPath(); hist.forEach((h, i) => i ? ctx.lineTo(x0 + i * step, yOf(h[key])) : ctx.moveTo(x0, yOf(h[key]))); ctx.strokeStyle = strokeStyle; ctx.lineWidth = 1.2; ctx.stroke(); }
+  };
+  area("inDb", "#262830");
+  const g = ctx.createLinearGradient(0, top, 0, H); g.addColorStop(0, "rgba(156,125,255,.55)"); g.addColorStop(1, "rgba(156,125,255,.06)");
+  area("outDb", g, "#b9a4ff");
+  ctx.strokeStyle = "rgba(195,176,255,.55)"; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(W, top); ctx.stroke(); ctx.setLineDash([]);
+  if (hist.length > 1) {
+    const grY = d => Math.min(1, -d / 12) * (H * 0.45);
+    ctx.beginPath(); ctx.moveTo(x0, 0); hist.forEach((h, i) => ctx.lineTo(x0 + i * step, grY(h.grDb))); ctx.lineTo(W, 0); ctx.closePath();
+    ctx.fillStyle = "rgba(224,114,124,.35)"; ctx.fill();
+    ctx.beginPath(); hist.forEach((h, i) => i ? ctx.lineTo(x0 + i * step, grY(h.grDb)) : ctx.moveTo(x0, grY(h.grDb)));
+    ctx.strokeStyle = "#e0727c"; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+  requestAnimationFrame(drawHist);
 }
+requestAnimationFrame(drawHist);
 
-// Smoothed current values written each frame
-let _curIn = 0, _curOut = 0, _curGR = 0;
-
-// Track silence: fall back to simulation after 90 frames of near-zero signal
-let _silenceFrames = 0;
-const SILENCE_FALLBACK = 90;
-
-function frame() {
-  if (!lastTelemetry) {
-    simulateTick();
-  } else {
-    // Detect sustained silence — if signal has been near-zero for a while, show simulation
-    const isActive = (_smInL > 0.003 || _smOutL > 0.003 || _smGR > 0.01);
-    if (isActive) {
-      _silenceFrames = 0;
-    } else {
-      _silenceFrames++;
-    }
-
-    if (_silenceFrames > SILENCE_FALLBACK) {
-      // No real audio — show animated simulation so graph looks alive
-      simulateTick();
-    } else {
-      // Real audio: lerp smoothed values toward targets
-      _curIn  = lerpBallistic(_curIn,  _smInL);
-      _curOut = lerpBallistic(_curOut, _smOutL);
-      _curGR  = lerpBallistic(_curGR,  _smGR);
-
-      inputBuf[histHead]  = _curIn;
-      outputBuf[histHead] = _curOut;
-      grBuf[histHead]     = _curGR;
-      histHead = (histHead + 1) % HIST;
-    }
-  }
-  drawWave();
-  drawGR();
-  requestAnimationFrame(frame);
+// ── Browser preview only: fake audio so the screen can be checked without the plugin ──
+function previewPreset (i) {
+  const P = [[0,0,-0.1,0,5,1,200,7,1],[2,0,-1,0,0,1,180,8,1],[6,2,-0.1,0,3,0.3,60,3,2],[3,1,-0.3,0,1,3,120,5,1],[3,5,-0.3,0,4,2,140,6,2],[2,0.5,-0.5,0,2,1.5,350,8,1],[0,0,-0.3,0,5,2,300,10,1],[0,0,-1,0,0,2,400,12,1]][i];
+  ["gain","drive","ceiling","outputGain","style","attack","release","lookahead","oversample"].forEach((id, k) => setParam(id, P[k]));
 }
-
-setTimeout(hookJUCERelays, 400);
-requestAnimationFrame(frame);
-
-// Simulate idle motion for TP meters
-setInterval(() => {
-  if (!lastTelemetry) {
-    const inLin = 0.45 + 0.4 * Math.random();
-    updateTPChannel(tpSegsL, inLin);
-    updateTPChannel(tpSegsR, inLin * (0.9 + 0.1 * Math.random()));
-  }
-}, 80);
-
-  // ══════════════════════════ PRESET BROWSER ══════════════════════════
-  const PRESET_DATA = [
-    { name: 'Modern Master',       mode: 'MASTER', desc: 'Balanced hybrid mode. Recommended starting point for any genre.' },
-    { name: 'Streaming Ready',     mode: 'CLEAN',  desc: 'Optimized for Spotify and Apple Music delivery. Conservative true peak.' },
-    { name: 'Competitive Loud',    mode: 'LOUD',   desc: 'Maximum density with controlled dynamics. Modern Pop, Hip-Hop, EDM.' },
-    { name: 'Punch Preserve',      mode: 'PUNCH',  desc: 'Preserves transient attack and low-end impact. Drums, rock, live recordings.' },
-    { name: 'Analog Finish',       mode: 'ANALOG', desc: 'Adds warmth, glue, and harmonic weight via Nova Heat saturation.' },
-    { name: 'Smooth Vocal Master', mode: 'SMOOTH', desc: 'Softer release contour, gentle loudness lift. R&B, Pop, Singer-Songwriter.' },
-    { name: 'Mix Bus Preview',     mode: 'MASTER', desc: 'Light limiting for mixing through Apex before final mastering.' },
-    { name: 'Ultra Safe Delivery', mode: 'CLEAN',  desc: 'Conservative ceiling with ISP and Safe Mode. Broadcast, film, client delivery.' },
-  ];
-
-  let pmPendingIdx = presetIdx;
-
-  function buildPresetCards() {
-    const container = document.getElementById('pm-cards');
-    container.innerHTML = '';
-    PRESET_DATA.forEach((p, i) => {
-      const card = document.createElement('div');
-      card.className = 'pm-card' + (i === presetIdx ? ' selected' : '');
-      card.dataset.idx = i;
-      card.innerHTML = `
-        <span class="pm-card-mode">MODE: ${p.mode}</span>
-        <span class="pm-card-name">${p.name}</span>
-        <span class="pm-card-desc">${p.desc}</span>`;
-      card.addEventListener('click', () => {
-        pmPendingIdx = i;
-        container.querySelectorAll('.pm-card').forEach(c => c.classList.remove('selected'));
-        card.classList.add('selected');
-      });
-      card.addEventListener('dblclick', () => { pmPendingIdx = i; loadPendingPreset(); });
-      container.appendChild(card);
-    });
-  }
-
-  function openPresetBrowser() {
-    pmPendingIdx = presetIdx;
-    buildPresetCards();
-    document.getElementById('preset-overlay').classList.add('open');
-  }
-
-  function loadPendingPreset() {
-    setPreset(pmPendingIdx);
-    document.getElementById('preset-overlay').classList.remove('open');
-  }
-
-  document.getElementById('pm-close').addEventListener('click', () =>
-    document.getElementById('preset-overlay').classList.remove('open'));
-  document.getElementById('pm-cancel').addEventListener('click', () =>
-    document.getElementById('preset-overlay').classList.remove('open'));
-  document.getElementById('pm-load').addEventListener('click', loadPendingPreset);
-  document.getElementById('preset-overlay').addEventListener('click', e => {
-    if (e.target === e.currentTarget)
-      e.currentTarget.classList.remove('open');
-  });
-  document.getElementById('preset-trigger').addEventListener('click', openPresetBrowser);
-
-})();
+if (!Juce) {
+  let ph = 0;
+  setInterval(() => {
+    ph += 1 / 30;
+    const beat = Math.pow(Math.max(0, Math.sin(ph * Math.PI * 2)), 8);
+    const lvl = Math.pow(10, (-14 + values.gain + beat * 9 + Math.sin(ph * 0.7) * 2) / 20);
+    const ceil = Math.pow(10, values.ceiling / 20), out = Math.min(ceil, lvl);
+    window.updateApexTelemetry({ inputL: lvl, inputR: lvl * 0.95, outputL: out, outputR: out * 0.97,
+      grDb: dbOf(out / lvl), lufs: -9 - (6 - values.gain) * 0.8 + Math.sin(ph) * 0.6, truePeak: values.ceiling - 0.02,
+      novaGuard: beat > 0.9 ? 0.1 : 0, smartMatch: values.gain * 0.8 });
+  }, 33);
+}
 </script>
-
 </body>
 </html>
