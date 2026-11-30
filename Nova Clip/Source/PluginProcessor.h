@@ -56,27 +56,19 @@ public:
 private:
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
-    float processClippingSample (float sample,
-                                 int channel,
-                                 float driveDb,
-                                 float shapeNorm,
-                                 float toneNorm,
-                                 float punchNorm,
-                                 int mode,
-                                 bool safeMode,
-                                 bool linkLR) noexcept;
-
     void resetDynamicsState() noexcept;
 
     juce::AudioBuffer<float> dryBuffer;
     std::array<float, 2> transientFastEnv { 0.0f, 0.0f };
     std::array<float, 2> transientSlowEnv { 0.0f, 0.0f };
     std::array<float, 2> toneLowpassState { 0.0f, 0.0f };
-    std::array<float, 2> postSmoothState { 0.0f, 0.0f };
-    std::array<float, 2> safeHfLowpassState { 0.0f, 0.0f };
 
     juce::dsp::Oversampling<float> oversampler2x { 2, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR };
     juce::dsp::Oversampling<float> oversampler4x { 2, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR };
+
+    // Dry path delayed by the oversampling latency, so Mix below 100% doesn't comb-filter.
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Lagrange3rd> dryDelay { 1024 };
+    int reportedLatency { -1 };
 
     double currentSampleRate { 44100.0 };
 

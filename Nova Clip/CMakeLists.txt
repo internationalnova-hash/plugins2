@@ -10,7 +10,7 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "" FORCE)
 endif()
 
-project(NovaClip VERSION 1.0.0)
+project(NovaClip VERSION 1.0.1)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -149,3 +149,20 @@ nova_license_enable(NovaClip)
 # Windows: WebView2 (Edge) backend for the WebView UI (no-op on macOS)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/cmake/NovaWindows.cmake)
 nova_windows_webview2(NovaClip)
+
+# ── Audit harness: sine THD and a real vocal through the clipper ──
+juce_add_console_app(NovaClipAudit
+    COMPANY_NAME "International Nova"
+    BUNDLE_ID "com.internationalnova.novaclip.audit"
+    VERSION ${PROJECT_VERSION}
+)
+target_sources(NovaClipAudit PRIVATE Tests/ClipAudit.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NovaClipAudit PRIVATE Source)
+target_link_libraries(NovaClipAudit PRIVATE
+    NovaClip_WebUI
+    juce::juce_audio_basics juce::juce_audio_devices juce::juce_audio_formats juce::juce_audio_processors
+    juce::juce_audio_utils juce::juce_core juce::juce_data_structures juce::juce_dsp juce::juce_events
+    juce::juce_graphics juce::juce_gui_basics juce::juce_gui_extra juce::juce_recommended_config_flags)
+juce_generate_juce_header(NovaClipAudit)
+target_compile_definitions(NovaClipAudit PRIVATE JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JucePlugin_Name="NovaClipAudit")
+nova_license_test_target(NovaClipAudit)

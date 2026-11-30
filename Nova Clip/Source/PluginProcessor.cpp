@@ -147,8 +147,7 @@ void NovaClipAudioProcessor::resetDynamicsState() noexcept
     transientFastEnv = { 0.0f, 0.0f };
     transientSlowEnv = { 0.0f, 0.0f };
     toneLowpassState = { 0.0f, 0.0f };
-    postSmoothState = { 0.0f, 0.0f };
-    safeHfLowpassState = { 0.0f, 0.0f };
+    dryDelay.reset();
 }
 
 void NovaClipAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -161,6 +160,9 @@ void NovaClipAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlo
 
     oversampler4x.reset();
     oversampler4x.initProcessing (static_cast<size_t> (samplesPerBlock));
+
+    dryDelay.prepare ({ sampleRate, static_cast<juce::uint32> (samplesPerBlock), 2 });
+    reportedLatency = -1;
 
     resetDynamicsState();
 }
@@ -180,151 +182,6 @@ bool NovaClipAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 }
 #endif
 
-float NovaClipAudioProcessor::processClippingSample (float sample,
-                                                     int channel,
-                                                     float driveDb,
-                                                     float shapeNorm,
-                                                     float toneNorm,
-                                                     float punchNorm,
-                                                     int mode,
-                                                     bool safeMode,
-                                                     bool linkLR) noexcept
-{
-    float modeDriveScale = 1.0f;
-    float modeShapeBias = 0.0f;
-    float modePunchBoost = 0.0f;
-    float modeHarmonicLift = 0.0f;
-
-    switch (mode)
-    {
-        case 0: modeDriveScale = 0.86f; modeShapeBias = -0.22f; modeHarmonicLift = -0.04f; break; // Smooth
-        case 1: modeDriveScale = 0.97f; modeShapeBias = -0.04f; modePunchBoost = 0.35f; modeHarmonicLift = -0.02f; break; // Punch
-        case 2: modeDriveScale = 1.12f; modeShapeBias = 0.10f; modeHarmonicLift = 0.08f; break;  // Loud
-        case 3: modeDriveScale = 1.26f; modeShapeBias = 0.24f; modePunchBoost = 0.10f; modeHarmonicLift = 0.14f; break;  // Hard
-        default: break;
-    }
-
-    const int detectorIndex = linkLR ? 0 : channel;
-
-    const float driveNorm = clampUnit (driveDb / 24.0f);
-    const float driveLinear = juce::Decibels::decibelsToGain (driveDb * modeDriveScale);
-    float effectiveShape = clampUnit (shapeNorm + modeShapeBias);
-    const float effectivePunch = clampUnit (punchNorm + modePunchBoost);
-    const float toneSigned = (toneNorm * 2.0f) - 1.0f;
-
-    if (safeMode)
-        effectiveShape = fastLerp (effectiveShape, effectiveShape * 0.74f, 0.55f);
-
-    const float absInput = std::abs (sample);
-
-    // Dual-time envelope tracks body vs. edge; this keeps punch while shaving only spikes.
-    const float fastAttackCoeff = std::exp (-1.0f / (0.00042f * static_cast<float> (currentSampleRate)));
-    const float fastReleaseCoeff = std::exp (-1.0f / (0.0038f * static_cast<float> (currentSampleRate)));
-    const float slowAttackCoeff = std::exp (-1.0f / (0.0045f * static_cast<float> (currentSampleRate)));
-    const float slowReleaseCoeff = std::exp (-1.0f / (0.045f * static_cast<float> (currentSampleRate)));
-
-    const float fastCoeff = absInput > transientFastEnv[detectorIndex] ? fastAttackCoeff : fastReleaseCoeff;
-    const float slowCoeff = absInput > transientSlowEnv[detectorIndex] ? slowAttackCoeff : slowReleaseCoeff;
-
-    transientFastEnv[detectorIndex] = fastCoeff * transientFastEnv[detectorIndex] + (1.0f - fastCoeff) * absInput;
-    transientSlowEnv[detectorIndex] = slowCoeff * transientSlowEnv[detectorIndex] + (1.0f - slowCoeff) * absInput;
-
-    const float signedBody = std::copysign (transientSlowEnv[detectorIndex], sample);
-    const float transient = sample - signedBody;
-    const float transientEdge = juce::jmax (0.0f, transientFastEnv[detectorIndex] - transientSlowEnv[detectorIndex]);
-
-    // Stage 1: pre-saturation adds glue and tone-dependent harmonic tilt before clipping.
-    const float preDrive = 1.0f + driveNorm * 1.55f + effectivePunch * 0.42f;
-    const float preNorm = std::tanh (sample * preDrive) / std::tanh (preDrive);
-
-    const float tiltCoeff = std::exp (-1.0f / (0.00066f * static_cast<float> (currentSampleRate)));
-    toneLowpassState[channel] = tiltCoeff * toneLowpassState[channel] + (1.0f - tiltCoeff) * preNorm;
-    const float lowBand = toneLowpassState[channel];
-    const float highBand = preNorm - lowBand;
-
-    float tilted = preNorm;
-    if (toneSigned >= 0.0f)
-        tilted = preNorm + highBand * toneSigned * 0.48f + highBand * driveNorm * 0.08f;
-    else
-        tilted = fastLerp (preNorm + lowBand * (-toneSigned) * 0.18f,
-                           lowBand,
-                           (-toneSigned) * (0.54f + driveNorm * 0.16f));
-
-    const float pushed = tilted * driveLinear;
-
-    // Stage 2: knee-morph clipper (soft -> mastering clip -> hard) driven by Clip Shape.
-    const float softAmount = 1.12f + std::pow (1.0f - effectiveShape, 1.25f) * 11.5f;
-    const float softClip = std::tanh (softAmount * pushed) / std::tanh (softAmount);
-
-    const float masterKnee = 0.62f + (1.0f - effectiveShape) * 0.92f;
-    const float masteringClip = pushed / (1.0f + std::abs (pushed) * masterKnee);
-
-    const float hardCeiling = safeMode ? 0.96f : 1.0f;
-    const float hardClip = juce::jlimit (-hardCeiling, hardCeiling, pushed);
-
-    float clipped = 0.0f;
-    if (effectiveShape <= 0.5f)
-    {
-        const float t = std::pow (effectiveShape * 2.0f, 1.12f);
-        clipped = fastLerp (softClip, masteringClip, t);
-    }
-    else
-    {
-        const float t = std::pow ((effectiveShape - 0.5f) * 2.0f, 1.18f);
-        clipped = fastLerp (masteringClip, hardClip, t);
-    }
-
-    // Preserve transient edge even under clipping to keep kick/snare impact.
-    float preserveAmount = effectivePunch * (0.12f + (1.0f - effectiveShape) * 0.24f);
-    if (safeMode)
-        preserveAmount += 0.08f + (1.0f - effectiveShape) * 0.06f;
-    const float preserveGate = clampUnit (transientEdge * (3.2f + effectivePunch * 2.2f));
-    clipped += transient * preserveAmount * preserveGate;
-
-    // Harmonic density bloom: odd/even shaping increases with drive but avoids fizz.
-    const float odd = clipped * clipped * clipped;
-    const float even = clipped * std::abs (clipped);
-
-    const float harmonicBase = clampUnit (0.05f + driveNorm * (0.18f + effectiveShape * 0.08f) + modeHarmonicLift);
-    const float harmonicTiltBright = clampUnit (toneSigned * 0.5f + 0.5f);
-    float oddAmount = harmonicBase * (0.52f + harmonicTiltBright * 0.36f);
-    float evenAmount = harmonicBase * (0.24f + (1.0f - harmonicTiltBright) * 0.22f);
-
-    if (safeMode)
-    {
-        oddAmount *= 0.74f;
-        evenAmount *= 1.08f;
-    }
-
-    clipped += odd * oddAmount + even * evenAmount;
-
-    if (safeMode)
-    {
-        // HF protection around the harsh upper band keeps cymbals/vocals smoother.
-        const float hfProtectCoeff = std::exp (-1.0f / (0.000016f * static_cast<float> (currentSampleRate))); // ~10 kHz
-        safeHfLowpassState[channel] = hfProtectCoeff * safeHfLowpassState[channel]
-                                    + (1.0f - hfProtectCoeff) * clipped;
-
-        const float harshBand = clipped - safeHfLowpassState[channel];
-        const float harshReduction = 0.18f + driveNorm * 0.12f + clampUnit (toneSigned) * 0.08f;
-        clipped -= harshBand * harshReduction;
-    }
-
-    // Stage 3: tiny post smoothing glues hard edges and makes high-drive behavior premium.
-    const float postCoeff = std::exp (-1.0f / (0.00034f * static_cast<float> (currentSampleRate)));
-    postSmoothState[channel] = postCoeff * postSmoothState[channel] + (1.0f - postCoeff) * clipped;
-
-    float postBlend = 0.022f + driveNorm * 0.036f + effectiveShape * 0.030f;
-    if (safeMode)
-        postBlend += 0.072f;
-    clipped = fastLerp (clipped, postSmoothState[channel], clampUnit (postBlend));
-
-    if (safeMode)
-        clipped = std::tanh (clipped * 0.86f);
-
-    return clipped;
-}
-
 void NovaClipAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     if (licenseGate.blocks (buffer)) return;   // not activated: pass audio through
@@ -337,138 +194,168 @@ void NovaClipAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     for (auto channel = totalInputChannels; channel < totalOutputChannels; ++channel)
         buffer.clear (channel, 0, buffer.getNumSamples());
 
-    if (buffer.getNumSamples() == 0)
+    const int samples = buffer.getNumSamples();
+    if (samples == 0)
         return;
 
+    dryBuffer.setSize (buffer.getNumChannels(), samples, false, false, true);
     dryBuffer.makeCopyOf (buffer, true);
 
-    const float driveDb = apvts.getRawParameterValue (driveId)->load();
+    const float driveDb   = apvts.getRawParameterValue (driveId)->load();
     const float shapeNorm = apvts.getRawParameterValue (shapeId)->load() / 100.0f;
-    const float toneNorm = apvts.getRawParameterValue (toneId)->load() / 100.0f;
+    const float toneNorm  = apvts.getRawParameterValue (toneId)->load() / 100.0f;
     const float punchNorm = apvts.getRawParameterValue (punchId)->load() / 100.0f;
     const float ceilingDb = apvts.getRawParameterValue (ceilingId)->load();
-    const float mixNorm = apvts.getRawParameterValue (mixId)->load() / 100.0f;
-
-    const int mode = juce::roundToInt (apvts.getRawParameterValue (modeId)->load());
+    const float mixNorm   = apvts.getRawParameterValue (mixId)->load() / 100.0f;
+    const int mode        = juce::roundToInt (apvts.getRawParameterValue (modeId)->load());
     const int oversampling = juce::roundToInt (apvts.getRawParameterValue (oversamplingId)->load());
     const bool lowLatency = apvts.getRawParameterValue (lowLatencyId)->load() > 0.5f;
-    const bool safeMode = apvts.getRawParameterValue (safeModeId)->load() > 0.5f;
-    const bool linkLR = apvts.getRawParameterValue (linkLRId)->load() > 0.5f;
+    const bool safeMode   = apvts.getRawParameterValue (safeModeId)->load() > 0.5f;
+    const bool linkLR     = apvts.getRawParameterValue (linkLRId)->load() > 0.5f;
 
     const int channels = juce::jmin (2, buffer.getNumChannels());
-    const int samples = buffer.getNumSamples();
 
-    const float safeDriveDb = safeMode ? juce::jmin (driveDb, 18.0f) : driveDb;
-    const float safetyCeilingDb = safeMode ? (ceilingDb - 0.2f) : ceilingDb;
+    // ── Mode: how the clip behaves ──
+    float shapeBias = 0.0f, driveAddDb = 0.0f, punchAdd = 0.0f;
+    switch (mode)
+    {
+        case 0: shapeBias = -0.15f; break;                    // Smooth: rounder knee
+        case 1: punchAdd = 0.30f; shapeBias = -0.05f; break;  // Punch: transients come through harder
+        case 2: driveAddDb = 3.0f; shapeBias = 0.10f; break;  // Loud: hotter into a firmer knee
+        case 3: shapeBias = 0.35f; break;                     // Hard: near-brickwall edge
+        default: break;
+    }
+
+    const float shapeEff = clampUnit (shapeNorm + shapeBias);
+    const float punchEff = clampUnit (punchNorm + punchAdd);
+    // Knee exponent: 2.5 = soft and round, 20 = practically a hard clip. Every curve has
+    // unity gain for quiet signals and never passes 1.0, so only peaks are touched.
+    const float kneeP = 2.5f + 17.5f * std::pow (shapeEff, 1.4f);
+    const float invKneeP = 1.0f / kneeP;
+    const float driveGain = juce::Decibels::decibelsToGain (juce::jmin (safeMode ? 18.0f : 30.0f, driveDb + driveAddDb));
+    const float toneSigned = (toneNorm * 2.0f) - 1.0f;
     const float ceilingGain = juce::Decibels::decibelsToGain (ceilingDb);
-    const float safetyCeilingGain = juce::Decibels::decibelsToGain (safetyCeilingDb);
 
-    float inputPeakLeft = 0.0f;
-    float inputPeakRight = 0.0f;
-    float outputPeakLeft = 0.0f;
-    float outputPeakRight = 0.0f;
+    const int factor = (! lowLatency && oversampling >= 2) ? 4 : ((! lowLatency && oversampling == 1) ? 2 : 1);
+    const float rate = static_cast<float> (currentSampleRate * factor);
 
-    float reductionAccum = 0.0f;
-    float heatAccum = 0.0f;
+    // Latency: report it and delay the dry signal to match
+    const int latency = factor == 4 ? juce::roundToInt (oversampler4x.getLatencyInSamples())
+                      : factor == 2 ? juce::roundToInt (oversampler2x.getLatencyInSamples()) : 0;
+    if (latency != reportedLatency)
+    {
+        reportedLatency = latency;
+        setLatencySamples (latency);
+        dryDelay.setDelay (static_cast<float> (latency));
+    }
+
+    const float fastAttack  = std::exp (-1.0f / (0.0004f * rate));
+    const float fastRelease = std::exp (-1.0f / (0.004f * rate));
+    const float slowAttack  = std::exp (-1.0f / (0.0045f * rate));
+    const float slowRelease = std::exp (-1.0f / (0.045f * rate));
+    const float toneCoeff   = std::exp (-juce::MathConstants<float>::twoPi * 1500.0f / rate);
+
+    float reductionAccum = 0.0f, heatAccum = 0.0f;
     int reductionSamples = 0;
 
-    auto processBufferBlock = [&] (juce::dsp::AudioBlock<float> block, double localSampleRate)
+    auto clipBlock = [&] (juce::dsp::AudioBlock<float> block)
     {
-        juce::ignoreUnused (localSampleRate);
+        const int bc = juce::jmin (channels, static_cast<int> (block.getNumChannels()));
+        const int bn = static_cast<int> (block.getNumSamples());
 
-        const int blockChannels = juce::jmin (channels, static_cast<int> (block.getNumChannels()));
-        const int blockSamples = static_cast<int> (block.getNumSamples());
-
-        for (int sampleIndex = 0; sampleIndex < blockSamples; ++sampleIndex)
+        for (int i = 0; i < bn; ++i)
         {
-            if (linkLR)
+            // Transient detector (linked = one detector for both sides)
+            float gate[2] { 0.0f, 0.0f };
+            for (int d = 0; d < (linkLR ? 1 : bc); ++d)
             {
-                const float inL = block.getSample (0, (size_t) sampleIndex);
-                const float inR = blockChannels > 1 ? block.getSample (1, (size_t) sampleIndex) : inL;
-                const float linkedInput = 0.5f * (inL + inR);
-                const float linkedAbs = std::abs (linkedInput);
-                transientFastEnv[0] = 0.92f * transientFastEnv[0] + 0.08f * linkedAbs;
-                transientSlowEnv[0] = 0.985f * transientSlowEnv[0] + 0.015f * linkedAbs;
+                float level = std::abs (block.getSample ((size_t) d, (size_t) i));
+                if (linkLR && bc > 1)
+                    level = juce::jmax (level, std::abs (block.getSample (1, (size_t) i)));
+                auto& f = transientFastEnv[(size_t) d];
+                auto& sl = transientSlowEnv[(size_t) d];
+                f  = (level > f  ? fastAttack : fastRelease) * (f  - level) + level;
+                sl = (level > sl ? slowAttack : slowRelease) * (sl - level) + level;
+                gate[d] = clampUnit ((f - sl) / (sl + 0.02f) * (1.5f + 2.0f * punchEff));
             }
+            if (linkLR) gate[1] = gate[0];
 
-            for (int channel = 0; channel < blockChannels; ++channel)
+            for (int ch = 0; ch < bc; ++ch)
             {
-                const float drySample = block.getSample ((size_t) channel, (size_t) sampleIndex);
-                const float wetSample = processClippingSample (drySample,
-                                                               channel,
-                                                               safeDriveDb,
-                                                               shapeNorm,
-                                                               toneNorm,
-                                                               punchNorm,
-                                                               mode,
-                                                               safeMode,
-                                                               linkLR);
+                const float x = block.getSample ((size_t) ch, (size_t) i);
 
-                const float inputAbs = std::abs (drySample);
-                const float outputAbs = std::abs (wetSample);
-                const float reductionDb = juce::Decibels::gainToDecibels ((inputAbs + 1.0e-6f) / (outputAbs + 1.0e-6f));
-                reductionAccum += juce::jmax (0.0f, reductionDb);
+                // Tone: gentle linear tilt around 1.5 kHz (no effect at 50%)
+                auto& lp = toneLowpassState[(size_t) ch];
+                lp = toneCoeff * (lp - x) + x;
+                const float tilted = x + (x - lp) * toneSigned * 0.5f;
 
-                const float clipAmount = juce::jmax (0.0f, inputAbs - outputAbs);
-                heatAccum += juce::jlimit (0.0f, 1.0f, clipAmount * 2.3f);
-                ++reductionSamples;
+                const float pushed = tilted * driveGain;
+                const float a = std::abs (pushed);
+                float clipped = pushed / std::pow (1.0f + std::pow (a, kneeP), invKneeP);
 
-                block.setSample ((size_t) channel, (size_t) sampleIndex, wetSample);
+                // Punch: on transients, let some of the shaved peak back through (then hard-limit)
+                clipped += (pushed - clipped) * (0.35f * punchEff * gate[ch]);
+                clipped = juce::jlimit (-1.0f, 1.0f, clipped);
+
+                const float shaved = a - std::abs (clipped);
+                if (a > 1.0e-4f)
+                {
+                    reductionAccum += juce::Decibels::gainToDecibels ((a + 1.0e-6f) / (std::abs (clipped) + 1.0e-6f));
+                    heatAccum += clampUnit (shaved * 2.3f);
+                    ++reductionSamples;
+                }
+
+                block.setSample ((size_t) ch, (size_t) i, clipped);
             }
         }
     };
 
-    const bool useOversampling = (! lowLatency) && oversampling > 0;
-
-    if (useOversampling && oversampling == 1)
+    juce::dsp::AudioBlock<float> baseBlock (buffer);
+    auto activeBlock = baseBlock.getSubsetChannelBlock (0, (size_t) channels);
+    if (factor == 2)
     {
-        juce::dsp::AudioBlock<float> baseBlock (buffer);
-        auto upBlock = oversampler2x.processSamplesUp (baseBlock);
-        processBufferBlock (upBlock, currentSampleRate * 2.0);
-        oversampler2x.processSamplesDown (baseBlock);
+        auto up = oversampler2x.processSamplesUp (activeBlock);
+        clipBlock (up);
+        oversampler2x.processSamplesDown (activeBlock);
     }
-    else if (useOversampling && oversampling >= 2)
+    else if (factor == 4)
     {
-        juce::dsp::AudioBlock<float> baseBlock (buffer);
-        auto upBlock = oversampler4x.processSamplesUp (baseBlock);
-        processBufferBlock (upBlock, currentSampleRate * 4.0);
-        oversampler4x.processSamplesDown (baseBlock);
+        auto up = oversampler4x.processSamplesUp (activeBlock);
+        clipBlock (up);
+        oversampler4x.processSamplesDown (activeBlock);
     }
     else
     {
-        juce::dsp::AudioBlock<float> directBlock (buffer);
-        processBufferBlock (directBlock, currentSampleRate);
+        clipBlock (activeBlock);
     }
 
-    for (int sampleIndex = 0; sampleIndex < samples; ++sampleIndex)
+    float inputPeakLeft = 0.0f, inputPeakRight = 0.0f, outputPeakLeft = 0.0f, outputPeakRight = 0.0f;
+
+    for (int i = 0; i < samples; ++i)
     {
-        for (int channel = 0; channel < channels; ++channel)
+        for (int ch = 0; ch < channels; ++ch)
         {
-            const float dry = dryBuffer.getSample (channel, sampleIndex);
-            const float wet = buffer.getSample (channel, sampleIndex) * ceilingGain;
-            float mixed = (dry * (1.0f - mixNorm)) + (wet * mixNorm);
+            const float dryNow = dryBuffer.getSample (ch, i);
+            dryDelay.pushSample (ch, dryNow);
+            const float dry = dryDelay.popSample (ch);
+            const float wet = buffer.getSample (ch, i) * ceilingGain;
+            float mixed = dry * (1.0f - mixNorm) + wet * mixNorm;
 
+            // Safe mode: nothing leaves above the ceiling (downsampling can overshoot slightly)
             if (safeMode)
-            {
-                // Gentle true-peak softening for streaming/mastering safety.
-                const float safeSat = std::tanh (mixed / (safetyCeilingGain + 1.0e-6f)) * safetyCeilingGain;
-                mixed = fastLerp (mixed, safeSat, 0.34f);
-            }
+                mixed = juce::jlimit (-ceilingGain, ceilingGain, mixed);
+            if (! std::isfinite (mixed))
+                mixed = 0.0f;
 
-            buffer.setSample (channel, sampleIndex, mixed);
+            buffer.setSample (ch, i, mixed);
 
-            if (channel == 0)
-            {
-                inputPeakLeft = juce::jmax (inputPeakLeft, std::abs (dry));
-                outputPeakLeft = juce::jmax (outputPeakLeft, std::abs (mixed));
-            }
-            else
-            {
-                inputPeakRight = juce::jmax (inputPeakRight, std::abs (dry));
-                outputPeakRight = juce::jmax (outputPeakRight, std::abs (mixed));
-            }
+            if (ch == 0) { inputPeakLeft = juce::jmax (inputPeakLeft, std::abs (dryNow)); outputPeakLeft = juce::jmax (outputPeakLeft, std::abs (mixed)); }
+            else         { inputPeakRight = juce::jmax (inputPeakRight, std::abs (dryNow)); outputPeakRight = juce::jmax (outputPeakRight, std::abs (mixed)); }
         }
     }
+
+    if (! std::isfinite (transientFastEnv[0] + transientSlowEnv[0] + toneLowpassState[0] + toneLowpassState[1]))
+        resetDynamicsState();
 
     if (channels < 2)
     {
@@ -476,15 +363,12 @@ void NovaClipAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         outputPeakRight = outputPeakLeft;
     }
 
-    const float avgReductionDb = reductionSamples > 0 ? (reductionAccum / static_cast<float> (reductionSamples)) : 0.0f;
-    const float avgHeat = reductionSamples > 0 ? (heatAccum / static_cast<float> (reductionSamples)) : 0.0f;
-
     inputPeakL.store (inputPeakLeft);
     inputPeakR.store (inputPeakRight);
     outputPeakL.store (outputPeakLeft);
     outputPeakR.store (outputPeakRight);
-    clipReductionDb.store (avgReductionDb);
-    heatAmount.store (avgHeat);
+    clipReductionDb.store (reductionSamples > 0 ? reductionAccum / static_cast<float> (reductionSamples) : 0.0f);
+    heatAmount.store (reductionSamples > 0 ? heatAccum / static_cast<float> (reductionSamples) : 0.0f);
 }
 
 bool NovaClipAudioProcessor::hasEditor() const { return true; }
