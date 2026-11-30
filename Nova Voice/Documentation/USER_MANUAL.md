@@ -1,107 +1,91 @@
 # Nova Voice User Manual
 
-**Current V1 Build**  
-**Spectral Refinement Engine**
+**Version 1.0.1**
+**Creative vocal transformer**
 
 ---
 
 ## Introduction
 
-Nova Voice is a dynamic spectral smoothing processor for vocals, instruments, and masters. It is designed to reduce harshness while preserving clarity, body, and musical detail.
+Nova Voice reshapes a vocal's character. It can add a subtle polish, push the voice into something glossy and modern, or turn it into a full robot.
 
-The interface is intentionally fast:
-- five main controls: `SMOOTH`, `FOCUS`, `AIR PRESERVE`, `BODY`, `OUTPUT`
-- five preset buttons: `UNIVERSAL SMOOTH`, `VOCAL`, `DRUMS`, `GUITAR`, `MASTER`
-- one `MAGIC` enhancement toggle
-- a live spectral analyzer display
+Every knob is centred on its default. At the default, that part of the effect is off. Turning a knob either way from its default changes the voice in one of two directions. With every knob at its default, Nova Voice passes your vocal through untouched (except in Robot mode).
+
+Nova Voice matches its own loudness automatically. When you turn a knob, you hear a change in character, not just a jump in volume.
 
 ---
 
 ## Quick Start
 
-1. Load `UNIVERSAL SMOOTH`
-2. Raise `SMOOTH` until harshness relaxes
-3. Use `FOCUS` to target where smoothing feels strongest
-4. Add back openness with `AIR PRESERVE`
-5. Recover weight with `BODY`
-6. Level-match with `OUTPUT`
-7. Toggle `MAGIC` on/off to choose the final character
+1. Put Nova Voice on a vocal track (insert) or on an effects return (with Blend at 100 %).
+2. Pick a preset close to what you want, or start from the defaults.
+3. Choose a **Voice Mode** for the overall character.
+4. Shape the voice with **Morph**, **Texture**, **Form** and **Air**.
+5. Use **Blend** to mix the effect with your original vocal.
 
 ---
 
 ## Controls
 
-| Control | What you hear | What it changes |
-|---|---|---|
-| `SMOOTH` | Overall harshness reduction amount | Sets global smoothing intensity |
-| `FOCUS` | Where smoothing energy is concentrated | Shifts reduction emphasis across the spectrum |
-| `AIR PRESERVE` | Retains brightness and breath detail | Protects upper-frequency content while smoothing |
-| `BODY` | Restores fullness and density | Supports low-mid and body presence during smoothing |
-| `OUTPUT` | Final level trim | Applies post-processing gain |
+| Control | Default | Turn it down (left) | Turn it up (right) |
+|---|---|---|---|
+| **Pitch** | 0 st | Lower voice, up to −12 semitones | Higher voice, up to +12 semitones |
+| **Morph** | 50 % | Rounder, smoother, softer top end | Forward, synthetic, moving edge |
+| **Texture** | 40 % | Softer, gentler highs | Warm saturation, then grit, then digital steps |
+| **Form** | 55 % | Bigger, deeper throat (formants move down) | Smaller, brighter throat (formants move up) |
+| **Air** | 50 % | Darker, more distant | Sparkle and breath |
+| **Blend** | 55 % | More of your original vocal | More of the Nova Voice sound |
+
+Notes:
+- Pitch is a creative effect. It adds a short delay to the processed voice. With Blend below 100 %, this blends with the original and gives a doubled, chorus-like sound.
+- Blend uses an equal-power mix, so the level stays even across the whole range.
 
 ---
 
-## Magic Toggle
+## Voice Modes
 
-`MAGIC` changes the behavior profile of the smoothing engine and display response.
+The Voice Mode sets how the knobs behave. The same knob settings sound different in each mode.
 
-- ON: smoother, more polished, more glued behavior
-- OFF: cleaner, drier, and more neutral behavior
-
-Use it as a final tone decision after setting the main controls.
+| Mode | Character |
+|---|---|
+| **Clean** | Gentle and polished. Morph and Texture are softened, Texture stays warm (no grit or digital steps), and Form moves less. Best for natural vocal enhancement. |
+| **Digital** | Glossy and modern. Morph has a stronger edge, Texture turns to digital steps earlier, and Air is brighter. |
+| **Hybrid** | The balanced original Nova Voice sound, and the default mode. |
+| **Extreme** | Everything is pushed further: more Morph edge and movement, more grit, and a wider Form range. |
+| **Robot** | Adds a robot voice made from a ring modulator and a metallic resonator. It works even with every knob at its default. In Robot mode, **Texture** sets the robot pitch (low to high), and **Morph** sets how strong and metallic it is. |
 
 ---
 
 ## Presets
 
-| Preset | Typical use |
-|---|---|
-| `UNIVERSAL SMOOTH` | Balanced starting point for most sources |
-| `VOCAL` | Voice-forward smoothing with clarity retention |
-| `DRUMS` | Tighter transient handling with controlled edge |
-| `GUITAR` | Presence control while preserving articulation |
-| `MASTER` | Gentle broad smoothing for bus or full mix |
-
-Presets are intended as starting points. Fine-tune with the five controls to fit the source.
+The preset browser has around 40 starting points, grouped by category: Vocal, Modern FX, Creative, Adlibs, Atmosphere, R&B / Pop, Rap, FX Rap, Alt Pop, Hyperpop, Stacks and Signature. Each preset sets all six knobs and the Voice Mode. Adjust from there to taste.
 
 ---
 
-## Spectral Analyzer
+## Display
 
-The analyzer shows real-time activity for:
-- incoming spectral energy
-- detected problem zones
-- applied reduction behavior
-
-It is a visual feedback tool to help tune settings faster. It does not generate sound by itself.
+The display shows the incoming vocal's spectrum. The highlighted areas show where the voice has strong resonances and how hard Nova Voice is reshaping it at the moment.
 
 ---
 
-## Practical Tips
+## Workflow Tips
 
-### Vocals
-- Start with `VOCAL` or `UNIVERSAL SMOOTH`
-- Increase `SMOOTH` until sibilance and edge soften
-- Raise `AIR PRESERVE` if the result gets too dark
-
-### Drums
-- Start with `DRUMS`
-- Keep `BODY` moderate to avoid low-mid buildup
-- Use `OUTPUT` to level-match before bypass comparison
-
-### Master Bus
-- Start with `MASTER`
-- Use small moves on `SMOOTH`
-- Toggle `MAGIC` to choose polish vs transparency
+- **Lead vocals:** Clean or Hybrid mode, Morph and Texture slightly above their defaults, a little Air, and Blend from 30 to 50 %.
+- **Adlibs and FX throws:** Digital or Extreme mode with Blend from 60 to 80 %. Pitch ±12 gives octave layers.
+- **Robot voice:** Robot mode with Blend at 90 to 100 %. Sweep Texture to find the robot pitch that sits in the key of your song.
+- **Darker and more intimate:** Air below 50 % and Morph below 50 %.
+- **Parallel layer:** put Nova Voice on an aux return with Blend at 100 %, and send the vocal to it.
 
 ---
 
-## Summary
+## Safety
 
-Nova Voice gives fast, musical spectral control with a small set of macro decisions:
-- `SMOOTH` controls amount
-- `FOCUS`, `AIR PRESERVE`, and `BODY` shape tone balance
-- `OUTPUT` handles level match
-- `MAGIC` changes behavior flavor
-- presets accelerate workflow
-- analyzer provides visual confirmation
+- The output is protected. It stays transparent below −1 dBFS and is softly limited so it never goes over 0 dBFS.
+- Internal filters recover automatically from bad input values and never get stuck in silence or noise.
+- When the vocal stops, the output goes silent. Nothing keeps ringing or humming.
+
+---
+
+## Activation
+
+Nova Voice needs a license key, either a Nova Voice key or Nova All Access. Until it's activated, the plugin passes your audio through unchanged and shows the activation screen.

@@ -30,7 +30,6 @@ NovaVoiceAudioProcessor::NovaVoiceAudioProcessor()
 #endif
       apvts (*this, nullptr, juce::Identifier ("NovaVoice"), createParameterLayout())
 {
-    initialiseBandLayout();
 
     for (auto& bucket : inputSpectrum)
         bucket.store (0.0f);
@@ -117,24 +116,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout NovaVoiceAudioProcessor::cre
     return layout;
 }
 
-void NovaVoiceAudioProcessor::initialiseBandLayout()
-{
-    constexpr float logMinF = 4.9068905963f;   // log2 (30)
-    constexpr float logMaxF = 14.1292830167f;  // log2 (18000)
-
-    for (size_t i = 0; i < smoothingBandCount; ++i)
-    {
-        const float t    = static_cast<float> (i) / static_cast<float> (smoothingBandCount - 1);
-        const float freq = std::pow (2.0f, logMinF + t * (logMaxF - logMinF));
-
-        bandFrequencies[i] = freq;
-        bandQValues[i]     = 1.10f;
-        bandMaxReductionDb[i] = juce::jmap (t, 3.5f, 10.0f);
-        bandAttackMs[i] = juce::jmap (t, 8.0f, 4.0f);
-        bandReleaseMs[i] = juce::jmap (t, 130.0f, 90.0f);
-    }
-}
-
 const juce::String NovaVoiceAudioProcessor::getName() const { return JucePlugin_Name; }
 bool NovaVoiceAudioProcessor::acceptsMidi() const  { return false; }
 bool NovaVoiceAudioProcessor::producesMidi() const { return false; }
@@ -150,76 +131,61 @@ void NovaVoiceAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBl
 {
     currentSampleRate = sampleRate;
     dryBuffer.setSize (juce::jmax (2, getTotalNumOutputChannels()), samplesPerBlock);
-    pitchUpBuffer.setSize (juce::jmax (2, getTotalNumOutputChannels()), samplesPerBlock);
-    pitchDownBuffer.setSize (juce::jmax (2, getTotalNumOutputChannels()), samplesPerBlock);
 
     analyzerFifoIndex = 0;
     nextFFTBlockReady = false;
     std::fill (analyzerFifo.begin(), analyzerFifo.end(), 0.0f);
     std::fill (fftData.begin(), fftData.end(), 0.0f);
-    std::fill (bandEnvelopes.begin(), bandEnvelopes.end(), 0.0f);
 
     juce::dsp::ProcessSpec spec { sampleRate, static_cast<juce::uint32> (samplesPerBlock), 1 };
 
-    // Initialize analysis filters and formant filters
-    for (size_t index = 0; index < smoothingBandCount; ++index)
+    // Each formant filter gets its own coefficient object once; later updates write into it in place.
+    for (size_t i = 0; i < formantFiltersLeft.size(); ++i)
     {
-        const float sr = static_cast<float> (sampleRate);
-        bandAttackCoeff[index]  = std::exp (-1.0f / (0.001f * bandAttackMs[index]  * sr));
-        bandReleaseCoeff[index] = std::exp (-1.0f / (0.001f * bandReleaseMs[index] * sr));
-
-        leftProbeFilters[index].coefficients  = juce::dsp::IIR::Coefficients<float>::makeBandPass (sampleRate, bandFrequencies[index], 0.7071f);
-        rightProbeFilters[index].coefficients = juce::dsp::IIR::Coefficients<float>::makeBandPass (sampleRate, bandFrequencies[index], 0.7071f);
-        leftProbeFilters[index].prepare (spec);
-        rightProbeFilters[index].prepare (spec);
-
-        auto neutral = juce::dsp::IIR::Coefficients<float>::makePeakFilter (sampleRate, bandFrequencies[index], bandQValues[index], 1.0f);
-        leftReductionFilters[index].coefficients  = neutral;
-        rightReductionFilters[index].coefficients = neutral;
-        leftReductionFilters[index].prepare (spec);
-        rightReductionFilters[index].prepare (spec);
-
-        leftProbeFilters[index].reset();
-        rightProbeFilters[index].reset();
-        leftReductionFilters[index].reset();
-        rightReductionFilters[index].reset();
-    }
-
-    // Initialize formant filters for creative morphing
-    for (size_t i = 0; i < 4; ++i)
-    {
+        formantFiltersLeft[i].coefficients  = juce::dsp::IIR::Coefficients<float>::makePeakFilter (sampleRate, 1000.0f, 1.0f, 1.0f);
+        formantFiltersRight[i].coefficients = formantFiltersLeft[i].coefficients;
         formantFiltersLeft[i].prepare (spec);
         formantFiltersRight[i].prepare (spec);
+    }
+    lastFormSigned = -100.0f;
+    lastFormRange = -1.0f;
+
+    pitchDelaySize = juce::jmax (4096, juce::nextPowerOfTwo (static_cast<int> (sampleRate * 0.10)));
+    pitchDelayLeft.assign (static_cast<size_t> (pitchDelaySize), 0.0f);
+    pitchDelayRight.assign (static_cast<size_t> (pitchDelaySize), 0.0f);
+
+    const auto combSize = static_cast<size_t> (sampleRate / 40.0) + 4;   // lowest robot pitch 40 Hz
+    combLeft.assign (combSize, 0.0f);
+    combRight.assign (combSize, 0.0f);
+
+    for (auto* sv : { &morphSmoothed, &textureSmoothed, &airSmoothed, &formSmoothed, &blendSmoothed, &robotSmoothed })
+        sv->reset (sampleRate, 0.025);
+    levelGainSmoothed.reset (sampleRate, 0.08);
+    levelGainSmoothed.setCurrentAndTargetValue (1.0f);
+    levelInPow = levelWetPow = inPowAccum = wetPowAccum = 0.0f;
+    levelCounter = 0;
+    levelActive = false;
+
+    resetVoiceState();
+}
+
+void NovaVoiceAudioProcessor::resetVoiceState()
+{
+    std::fill (pitchDelayLeft.begin(), pitchDelayLeft.end(), 0.0f);
+    std::fill (pitchDelayRight.begin(), pitchDelayRight.end(), 0.0f);
+    std::fill (combLeft.begin(), combLeft.end(), 0.0f);
+    std::fill (combRight.begin(), combRight.end(), 0.0f);
+    pitchWriteIndex = 0;
+    pitchPhase = 0.0f;
+    combWriteIndex = 0;
+    robotPhase = 0.0f;
+    modulationPhase = 0.0f;
+    chState = {};
+    for (size_t i = 0; i < formantFiltersLeft.size(); ++i)
+    {
         formantFiltersLeft[i].reset();
         formantFiltersRight[i].reset();
     }
-
-    previousWetLeft = 0.0f;
-    previousWetRight = 0.0f;
-    previousInputLeft = 0.0f;
-    previousInputRight = 0.0f;
-    modulationPhase = 0.0f;
-    pitchUpPhase = 0.0f;
-    pitchDownPhase = 0.0f;
-    // Use smaller pitch delay for responsiveness: ~80-120ms instead of 370ms
-    pitchDelaySize = juce::nextPowerOfTwo (static_cast<int> (sampleRate * 0.10));
-    if (pitchDelaySize < 4096) pitchDelaySize = 4096;
-    pitchDelayLeft.assign (static_cast<size_t> (pitchDelaySize), 0.0f);
-    pitchDelayRight.assign (static_cast<size_t> (pitchDelaySize), 0.0f);
-    pitchWriteIndex = 0;
-    pitchReadPos = static_cast<float> (pitchDelaySize - juce::jmin (512, pitchDelaySize / 8));
-    pitchAASmoothLeft = 0.0f;
-    pitchAASmoothRight = 0.0f;
-    subOctavePolarityLeft = false;
-    subOctavePolarityRight = false;
-    robotCarrierPhase = 0.0f;
-    robotEnvelope = 0.0f;
-    inputDcStateLeft = 0.0f;
-    inputDcStateRight = 0.0f;
-    inputPrevLeft = 0.0f;
-    inputPrevRight = 0.0f;
-    airSmoothLeft = 0.0f;
-    airSmoothRight = 0.0f;
 }
 
 void NovaVoiceAudioProcessor::releaseResources() {}
@@ -255,63 +221,66 @@ void NovaVoiceAudioProcessor::pushNextSampleIntoAnalyzer (float sample) noexcept
 
 void NovaVoiceAudioProcessor::refreshAnalyzerData()
 {
-    const float morphNorm = apvts.getRawParameterValue (morphId)->load() / 10.0f;
-    const float textureNorm = apvts.getRawParameterValue (textureId)->load() / 10.0f;
+    if (! nextFFTBlockReady)
+        return;
 
-    if (nextFFTBlockReady)
-    {
-        nextFFTBlockReady = false;
-        window.multiplyWithWindowingTable (fftData.data(), fftSize);
-        fft.performFrequencyOnlyForwardTransform (fftData.data());
+    nextFFTBlockReady = false;
+    window.multiplyWithWindowingTable (fftData.data(), fftSize);
+    fft.performFrequencyOnlyForwardTransform (fftData.data());
 
-        for (int b = 0; b < spectrumBins; ++b)
-        {
-            const auto startNorm = static_cast<float> (b) / static_cast<float> (spectrumBins);
-            const auto endNorm = static_cast<float> (b + 1) / static_cast<float> (spectrumBins);
-
-            auto startBin = juce::jlimit (1, (fftSize / 2) - 2,
-                                          static_cast<int> (std::pow (startNorm, 1.8f) * ((fftSize / 2) - 2)) + 1);
-            auto endBin = juce::jlimit (startBin + 1, (fftSize / 2) - 1,
-                                        static_cast<int> (std::pow (endNorm, 1.8f) * ((fftSize / 2) - 1)) + 1);
-
-            float peakValue = 0.0f;
-            float localAvg = 0.0f;
-            for (int bin = startBin; bin <= endBin; ++bin)
-            {
-                peakValue = juce::jmax (peakValue, fftData[bin]);
-                localAvg += fftData[bin];
-            }
-            localAvg /= static_cast<float> ((endBin - startBin) + 1);
-
-            const float inputNorm = clampUnit ((juce::Decibels::gainToDecibels (peakValue + 1.0e-5f) + 78.0f) / 78.0f);
-            const float problemNorm = clampUnit ((peakValue - localAvg * 0.86f) * 7.0f) * (0.45f + morphNorm * 0.75f);
-
-            inputSpectrum[static_cast<size_t> (b)].store (inputNorm);
-            problemSpectrum[static_cast<size_t> (b)].store (problemNorm);
-        }
-    }
+    const float depth = displayDepth.load();
 
     for (int b = 0; b < spectrumBins; ++b)
     {
-        const float tNorm = static_cast<float> (b) / static_cast<float> (spectrumBins - 1);
-        const float displayHz = 20.0f * std::pow (1000.0f, tNorm);
+        const auto startNorm = static_cast<float> (b) / static_cast<float> (spectrumBins);
+        const auto endNorm = static_cast<float> (b + 1) / static_cast<float> (spectrumBins);
 
-        float minLogDist = std::numeric_limits<float>::max();
-        float reductionVal = 0.0f;
+        const auto startBin = juce::jlimit (1, (fftSize / 2) - 2,
+                                            static_cast<int> (std::pow (startNorm, 1.8f) * ((fftSize / 2) - 2)) + 1);
+        const auto endBin = juce::jlimit (startBin + 1, (fftSize / 2) - 1,
+                                          static_cast<int> (std::pow (endNorm, 1.8f) * ((fftSize / 2) - 1)) + 1);
 
-        for (size_t bi = 0; bi < smoothingBandCount; ++bi)
+        float peakValue = 0.0f;
+        float localAvg = 0.0f;
+        for (int bin = startBin; bin <= endBin; ++bin)
         {
-            const float dist = std::abs (std::log2 (displayHz / juce::jmax (1.0f, bandFrequencies[bi])));
-            if (dist < minLogDist)
-            {
-                minLogDist = dist;
-                reductionVal = bandSmoothedReductionDb[bi];
-            }
+            peakValue = juce::jmax (peakValue, fftData[(size_t) bin]);
+            localAvg += fftData[(size_t) bin];
         }
+        localAvg /= static_cast<float> ((endBin - startBin) + 1);
 
-        const float norm = clampUnit ((-reductionVal / 12.0f) * (0.7f + textureNorm * 0.7f));
-        reductionSpectrum[static_cast<size_t> (b)].store (norm);
+        const float inputNorm = clampUnit ((juce::Decibels::gainToDecibels (peakValue + 1.0e-5f) + 78.0f) / 78.0f);
+        const float problemNorm = clampUnit ((peakValue - localAvg * 0.86f) * 7.0f) * (0.45f + depth * 0.75f);
+
+        inputSpectrum[(size_t) b].store (inputNorm);
+        problemSpectrum[(size_t) b].store (problemNorm);
+        reductionSpectrum[(size_t) b].store (clampUnit (problemNorm * depth * 1.2f));
     }
+}
+
+void NovaVoiceAudioProcessor::updateFormantFilters (float formSigned, float formRange)
+{
+    if (std::abs (formSigned - lastFormSigned) < 1.0e-4f && formRange == lastFormRange)
+        return;
+
+    lastFormSigned = formSigned;
+    lastFormRange = formRange;
+
+    const float formAmt = std::abs (formSigned);
+    const float formSign = formSigned >= 0.0f ? 1.0f : -1.0f;
+    const float shift = std::pow (2.0f, formSign * juce::jmap (formAmt, 0.18f, 0.72f) * formRange);
+    const float f1 = juce::jlimit (260.0f, 1800.0f, 520.0f * shift);
+    const float f2 = juce::jlimit (900.0f, 3300.0f, 1420.0f * shift);
+    const float f3 = juce::jlimit (1600.0f, 5200.0f, 2550.0f * shift);
+    const float g1 = juce::Decibels::decibelsToGain (formAmt * 5.0f);
+    const float g2 = juce::Decibels::decibelsToGain (formAmt * 6.0f);
+    const float g3 = juce::Decibels::decibelsToGain (formAmt * 4.0f);
+
+    using AC = juce::dsp::IIR::ArrayCoefficients<float>;
+    *formantFiltersLeft[0].coefficients = AC::makePeakFilter (currentSampleRate, f1, 1.15f, g1);
+    *formantFiltersLeft[1].coefficients = AC::makePeakFilter (currentSampleRate, f2, 1.05f, g2);
+    *formantFiltersLeft[2].coefficients = AC::makePeakFilter (currentSampleRate, f3, 0.90f, g3);
+    // Right filters share the same coefficient objects.
 }
 
 void NovaVoiceAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
@@ -326,792 +295,369 @@ void NovaVoiceAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     for (auto channel = totalInputChannels; channel < totalOutputChannels; ++channel)
         buffer.clear (channel, 0, buffer.getNumSamples());
 
-    if (buffer.getNumSamples() == 0)
+    const int numSamples = buffer.getNumSamples();
+    if (numSamples == 0)
         return;
 
+    dryBuffer.setSize (buffer.getNumChannels(), numSamples, false, false, true);
     dryBuffer.makeCopyOf (buffer, true);
 
-    const float pitch = apvts.getRawParameterValue (pitchId)->load();
-    const float morph = apvts.getRawParameterValue (morphId)->load();
+    // ── Read every control once per block ──
+    const float pitch   = apvts.getRawParameterValue (pitchId)->load();
+    const float morph   = apvts.getRawParameterValue (morphId)->load();
     const float texture = apvts.getRawParameterValue (textureId)->load();
-    const float form = apvts.getRawParameterValue (formId)->load();
-    const float air = apvts.getRawParameterValue (airId)->load();
-    const float blend = apvts.getRawParameterValue (blendId)->load();
-    const int modeIndex = juce::roundToInt (apvts.getRawParameterValue (modeId)->load());
+    const float form    = apvts.getRawParameterValue (formId)->load();
+    const float air     = apvts.getRawParameterValue (airId)->load();
+    const float blend   = apvts.getRawParameterValue (blendId)->load();
+    const int modeIndex = juce::jlimit (0, 4, juce::roundToInt (apvts.getRawParameterValue (modeId)->load()));
 
-    const float morphNormRaw = morph / 10.0f;
-    const float textureNormRaw = texture / 10.0f;
-    const float formNormRaw = form / 10.0f;
-    const float airNormRaw = air / 10.0f;
+    // Every knob is centred on its default: at the default the stage is off, either side changes the voice.
+    const float morphSignedTarget   = juce::jlimit (-1.0f, 1.0f, (morph - 5.0f) / 5.0f);
+    const float textureSignedTarget = juce::jlimit (-1.0f, 1.0f, (texture - 4.0f) / 6.0f);
+    const float formSignedTarget    = juce::jlimit (-1.0f, 1.0f, (form - 5.5f) / 4.5f);
+    const float airSignedTarget     = juce::jlimit (-1.0f, 1.0f, (air - 5.0f) / 5.0f);
 
-    // Perceptual curves: make early knob movement immediately audible.
-    // CRITICAL: Use steeper curves so that default/midpoint values produce MINIMAL effect (neutral baseline)
-    const float morphCentered = (morphNormRaw - 0.50f) * 2.0f;
-    const float morphNorm = std::pow (juce::jlimit (0.0f, 1.0f, std::abs (morphCentered)), 0.80f);  // Curves around midpoint
-    const float morphSign = morphCentered >= 0.0f ? 1.0f : -1.0f;
-    const float textureNorm = std::pow (juce::jlimit (0.0f, 1.0f, textureNormRaw - 0.40f) * 2.0f, 0.75f);  // Shifts to emphasize movement from defaults
-    const float formCentered = (formNormRaw - 0.55f) * 2.0f;
-    const float formNorm = std::pow (juce::jlimit (0.0f, 1.0f, std::abs (formCentered)), 0.85f);  // Neutral at form=5.5
-    const float formSign = formCentered >= 0.0f ? 1.0f : -1.0f;
-    const float airNorm = std::pow (juce::jlimit (0.0f, 1.0f, airNormRaw - 0.50f) * 2.0f, 0.80f);  // Neutral at air=5.0
-    const float blendNorm = blend / 100.0f;
-
-    struct ModeBias
+    // ── Voice Mode: how each knob behaves ──
+    struct ModeVoice
     {
-        float pitchSmooth;
-        float pitchEdge;
-        float morph;
-        float texture;
-        float warmWeight;
-        float gritWeight;
-        float digitalWeight;
-        float formRange;
-        float brightness;
-        float motion;
-        float robot;
+        float depth;      // overall intensity of morph / texture
+        float edge;       // morph presence / synthetic edge
+        float grit;       // texture: 0 = warm tape only, higher = folded grit
+        float digital;    // texture: how early it turns to digital steps
+        float formRange;  // how far Form moves the formants
+        float air;        // air sparkle strength
+        float motion;     // morph movement depth
     };
+    static constexpr ModeVoice modes[] = {
+        { 0.65f, 0.70f, 0.00f, 0.00f, 0.75f, 0.85f, 0.50f },   // Clean   - gentle, warm, polished
+        { 1.00f, 1.30f, 0.70f, 1.00f, 1.00f, 1.25f, 1.10f },   // Digital - glossy, stepped, bright
+        { 1.00f, 1.00f, 1.00f, 0.45f, 1.00f, 1.00f, 1.00f },   // Hybrid  - the original Nova Voice balance
+        { 1.40f, 1.55f, 1.45f, 0.80f, 1.40f, 1.25f, 1.45f },   // Extreme - everything pushed further
+        { 1.00f, 1.00f, 0.80f, 1.00f, 1.00f, 1.00f, 0.40f },   // Robot   - plus the robot voice below
+    };
+    const ModeVoice& mode = modes[modeIndex];
+    const bool robotMode = modeIndex == 4;
 
-    ModeBias mode = { 0.0025f, 0.00f, 0.85f, 0.90f, 0.60f, 0.70f, 0.45f, 2.2f, 1.0f, 1.0f, 0.0f }; // Hybrid default
-    if (modeIndex == 0) mode = { 0.0042f, 0.00f, 0.60f, 0.55f, 0.95f, 0.35f, 0.12f, 1.5f, 0.90f, 0.70f, 0.0f };      // Clean
-    else if (modeIndex == 1) mode = { 0.0022f, 0.05f, 1.00f, 1.15f, 0.35f, 0.85f, 1.10f, 3.0f, 1.15f, 1.10f, 0.0f }; // Digital
-    else if (modeIndex == 3) mode = { 0.0014f, 0.10f, 1.25f, 1.35f, 0.25f, 1.20f, 1.40f, 5.0f, 1.20f, 1.35f, 0.0f }; // Extreme
-    else if (modeIndex == 4) mode = { 0.0010f, 0.22f, 1.45f, 1.20f, 0.18f, 0.90f, 1.55f, 5.4f, 0.95f, 1.45f, 1.0f }; // Robot
+    morphSmoothed.setTargetValue (morphSignedTarget);
+    textureSmoothed.setTargetValue (textureSignedTarget);
+    airSmoothed.setTargetValue (airSignedTarget);
+    formSmoothed.setTargetValue (formSignedTarget);
+    blendSmoothed.setTargetValue (juce::jlimit (0.0f, 1.0f, blend / 100.0f));
+    robotSmoothed.setTargetValue (robotMode ? 1.0f : 0.0f);
+
+    updateFormantFilters (formSignedTarget, mode.formRange);
+
+    const float sr = static_cast<float> (currentSampleRate);
+    const auto onePole = [sr] (float hz) { return 1.0f - std::exp (-juce::MathConstants<float>::twoPi * hz / sr); };
+    const float morphLowCoeff   = onePole (1150.0f);
+    const float morphSmoothCoeff = onePole (5200.0f);
+    const float textureLowCoeff = onePole (6800.0f);
+    const float airLowCoeff     = onePole (4200.0f);
+    const float dcCoeff         = 1.0f - juce::MathConstants<float>::twoPi * 8.0f / sr;   // 8 Hz DC blocker
+
+    // Pitch shifter settings
+    const bool pitchOn = std::abs (pitch) > 0.1f;
+    const float pitchRatio = std::pow (2.0f, pitch / 12.0f);
+    const int windowSamples = juce::jlimit (192, pitchDelaySize / 8, static_cast<int> (currentSampleRate * 0.018));
+    const float pitchPhaseStep = (1.0f - pitchRatio) / static_cast<float> (windowSamples);
+    const float baseDelay = static_cast<float> (windowSamples) * 1.25f;
+
+    // Robot voice: ring modulator + metallic comb, pitch from Texture, intensity from Morph
+    const float robotHz = juce::jmap (juce::jlimit (0.0f, 10.0f, texture), 0.0f, 10.0f, 55.0f, 150.0f);
+    const float robotPhaseStep = juce::MathConstants<float>::twoPi * robotHz / sr;
+    const int combDelay = juce::jlimit (8, static_cast<int> (combLeft.size()) - 2, juce::roundToInt (sr / robotHz));
+    const float combFeedback = juce::jlimit (0.35f, 0.72f, 0.50f + 0.22f * morphSignedTarget);
 
     const auto* dryLeft = dryBuffer.getReadPointer (0);
     const auto* dryRight = dryBuffer.getNumChannels() > 1 ? dryBuffer.getReadPointer (1) : nullptr;
-
-    const float focusShiftOct = juce::jmap (formNorm, -0.10f, 0.55f) * (mode.formRange / 4.5f);
-    const float focusHz = 1500.0f * std::pow (2.0f, focusShiftOct);
-    const float focusWidthOct = juce::jlimit (1.1f, 2.8f, 2.5f - (0.45f * formNorm));
-    const float detectorSens = 0.45f + morphNorm * 0.65f * mode.morph;
-    const float threshold = juce::jmap (morphNorm, 0.0048f, 0.0026f);
-
-    for (int s = 0; s < buffer.getNumSamples(); ++s)
-    {
-        const float left = dryLeft[s];
-        const float right = dryRight != nullptr ? dryRight[s] : left;
-        pushNextSampleIntoAnalyzer (0.5f * (left + right));
-
-        for (size_t i = 0; i < smoothingBandCount; ++i)
-        {
-            const float lp = std::abs (leftProbeFilters[i].processSample (left));
-            const float rp = std::abs (rightProbeFilters[i].processSample (right));
-            const float level = juce::jmax (lp, rp);
-
-            if (level > bandEnvelopes[i])
-                bandEnvelopes[i] = bandAttackCoeff[i] * bandEnvelopes[i] + (1.0f - bandAttackCoeff[i]) * level;
-            else
-                bandEnvelopes[i] = bandReleaseCoeff[i] * bandEnvelopes[i] + (1.0f - bandReleaseCoeff[i]) * level;
-        }
-    }
-
-    for (size_t i = 0; i < smoothingBandCount; ++i)
-    {
-        const float freq = bandFrequencies[i];
-        const float envelope = bandEnvelopes[i];
-        const float aboveThreshold = juce::jmax (0.0f, envelope - threshold);
-        const float detectorDrive = (aboveThreshold / (threshold + 1.0e-5f)) * (1.2f + detectorSens * 2.2f);
-        const float harshness = clampUnit (std::tanh (detectorDrive));
-
-        const float logDist = std::log2 (juce::jmax (1.0f, freq) / focusHz);
-        const float focusWeight = juce::jlimit (0.26f, 1.0f,
-            0.26f + 0.74f * std::exp (-0.5f * (logDist / focusWidthOct) * (logDist / focusWidthOct)));
-
-        float protection = 1.0f;
-        if (freq > 6000.0f)
-            protection *= juce::jmap (airNorm, 1.0f, 0.56f);
-        if (freq < 180.0f)
-            protection *= 0.78f;
-
-        bandRawReductionDb[i] = -bandMaxReductionDb[i]
-                      * (morphNorm * 1.05f * mode.morph)
-                              * focusWeight
-                              * harshness
-                              * protection;
-    }
-
-    const float crossBlend = juce::jlimit (0.25f, 0.75f, 0.64f - (textureNorm * 0.20f));
-    for (size_t i = 0; i < smoothingBandCount; ++i)
-    {
-        const float prev = (i > 0) ? bandRawReductionDb[i - 1] : bandRawReductionDb[i];
-        const float next = (i < smoothingBandCount - 1) ? bandRawReductionDb[i + 1] : bandRawReductionDb[i];
-        const float soft = 0.25f * prev + 0.5f * bandRawReductionDb[i] + 0.25f * next;
-        bandSmoothedReductionDb[i] = juce::jmap (crossBlend, bandRawReductionDb[i], soft);
-
-        auto coeffs = juce::dsp::IIR::Coefficients<float>::makePeakFilter (
-            currentSampleRate, bandFrequencies[i], bandQValues[i], juce::Decibels::decibelsToGain (bandSmoothedReductionDb[i]));
-        leftReductionFilters[i].coefficients = coeffs;
-        rightReductionFilters[i].coefficients = coeffs;
-    }
-
     auto* leftChannel = buffer.getWritePointer (0);
     auto* rightChannel = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
 
-    float blockPeak = 0.0f;
-    const float reductionAmount = juce::jlimit (0.0f, 0.10f, morphNorm * 0.075f + textureNorm * 0.02f);
-    const float textureDrive = 1.0f + textureNorm * 1.25f * mode.texture + morphNorm * 0.14f;
-    const float textureMix = juce::jlimit (0.0f, 0.50f, 0.05f + textureNorm * 0.34f * mode.texture);
-    const float airEnhance = juce::jlimit (0.00f, 0.22f, 0.03f + airNorm * 0.16f * mode.brightness);
-    const float airExciteMix = juce::jlimit (0.0f, 0.46f, 0.02f + airNorm * 0.38f * mode.brightness);
-    const float airPolishMix = juce::jlimit (0.0f, 0.36f, 0.01f + airNorm * 0.30f * mode.brightness);
-    const float airSmoothCoeff = std::exp (-juce::MathConstants<float>::twoPi * 3600.0f / static_cast<float> (currentSampleRate));
-    const float motionDepth = juce::jlimit (0.0f, 0.22f, 0.02f + morphNorm * 0.10f * mode.motion + textureNorm * 0.06f);
-    const float phaseStep = juce::MathConstants<float>::twoPi * (0.22f + 0.35f * mode.motion) / static_cast<float> (currentSampleRate);
-    const float morphCharacter = juce::jlimit (0.0f, 1.0f, std::pow (morphNorm, 0.70f) * (0.50f + 0.58f * mode.morph));
-    const float pitchAmountNorm = juce::jlimit (0.0f, 1.0f, std::pow (std::abs (pitch) / 12.0f, 0.75f));
-    const float formBias = formSign * juce::jmap (formNorm, 0.03f, 0.18f);
-    const float morphDrive = 1.0f + 2.4f * morphCharacter;
-    const float foldMix = juce::jlimit (0.0f, 0.55f, 0.05f + morphCharacter * 0.50f);
-
-    // Dedicated voice-transform layer for obvious creative morphing.
-    const float octaveLayer = juce::jlimit (0.0f, 1.0f, std::pow (morphCharacter, 1.2f) * (0.55f + 0.45f * mode.morph));
-    const float highVoiceMix = octaveLayer * 0.18f;
-    const float lowVoiceMix = octaveLayer * 0.12f;
-
-    const float formantShift = std::pow (2.0f, formSign * juce::jmap (formNorm, 0.18f, 0.72f) * (0.86f + 0.20f * mode.morph));
-    const float f1 = juce::jlimit (260.0f, 1800.0f, 520.0f * formantShift);
-    const float f2 = juce::jlimit (900.0f, 3300.0f, 1420.0f * formantShift);
-    const float f3 = juce::jlimit (1600.0f, 5200.0f, 2550.0f * formantShift);
-    // Make formant gains neutral (1.0) when formNorm is below threshold for baseline neutrality
-    const float formGainMult = std::abs (formNorm) > 0.002f ? 1.0f : 0.0f;
-    const float formGain1 = juce::Decibels::decibelsToGain (juce::jmap (formNorm, 0.0f, 6.0f) * formGainMult);
-    const float formGain2 = juce::Decibels::decibelsToGain (juce::jmap (formNorm, 0.0f, 7.0f) * formGainMult);
-    const float formGain3 = juce::Decibels::decibelsToGain (juce::jmap (formNorm, 0.0f, 5.0f) * formGainMult);
-
-    formantFiltersLeft[0].coefficients  = juce::dsp::IIR::Coefficients<float>::makePeakFilter (currentSampleRate, f1, 1.15f, formGain1);
-    formantFiltersLeft[1].coefficients  = juce::dsp::IIR::Coefficients<float>::makePeakFilter (currentSampleRate, f2, 1.05f, formGain2);
-    formantFiltersLeft[2].coefficients  = juce::dsp::IIR::Coefficients<float>::makePeakFilter (currentSampleRate, f3, 0.90f, formGain3);
-    formantFiltersRight[0].coefficients = formantFiltersLeft[0].coefficients;
-    formantFiltersRight[1].coefficients = formantFiltersLeft[1].coefficients;
-    formantFiltersRight[2].coefficients = formantFiltersLeft[2].coefficients;
-
-    const float robotAmount = mode.robot * juce::jlimit (0.0f, 1.0f, 0.35f + morphNorm * 0.65f);
-    const float robotCarrierHz = 95.0f + textureNorm * 210.0f + juce::jmax (0.0f, formNorm) * 130.0f;
-    const float robotPhaseStep = juce::MathConstants<float>::twoPi * robotCarrierHz / static_cast<float> (currentSampleRate);
-    const float robotQuantSteps = juce::jmap (textureNorm, 7.0f, 30.0f);
-    const float robotSample = juce::jmax (1.0f, static_cast<float> (currentSampleRate * (0.0012f - 0.0008f * textureNorm)));
-    const float morphSigned = juce::jlimit (-1.0f, 1.0f, (morph - 5.0f) / 5.0f);
-    const float morphAmtRaw = std::abs (morphSigned);
-    // Keep only a tiny neutral window so Morph movement is obvious as soon as the knob leaves center.
-    const float morphAmt = juce::jlimit (0.0f, 1.0f, juce::jmax (0.0f, morphAmtRaw - 0.006f) / 0.994f);
-    const float textureSigned = juce::jlimit (-1.0f, 1.0f, (texture - 4.0f) / 6.0f);
-    const float textureAmt = std::abs (textureSigned);
-    const float formSigned = juce::jlimit (-1.0f, 1.0f, (form - 5.5f) / 4.5f);
-    const float formAmt = std::abs (formSigned);
-    const float airAmt = juce::jlimit (0.0f, 1.0f, (air - 5.0f) / 5.0f);
-
-    const bool controlsNeutral = (std::abs (pitch) < 0.04f)
-                              && (std::abs (morph - 5.0f) < 0.12f)
-                              && (std::abs (texture - 4.0f) < 0.10f)
-                              && (std::abs (form - 5.5f) < 0.10f)
-                              && (std::abs (air - 5.0f) < 0.10f);
-
-    int robotCounter = static_cast<int> (pitchDownPhase * robotSample);
-    float heldRobotL = 0.0f;
-    float heldRobotR = 0.0f;
-
-    for (int s = 0; s < buffer.getNumSamples(); ++s)
+    const auto readHermite = [this] (const std::vector<float>& delay, float pos) noexcept -> float
     {
-        const float rawInL = dryLeft[s];
-        const float rawInR = dryRight != nullptr ? dryRight[s] : rawInL;
+        const int base = static_cast<int> (pos);
+        const float frac = pos - static_cast<float> (base);
+        const int mask = pitchDelaySize - 1;   // power of two
+        const float xm1 = delay[(size_t) ((base - 1) & mask)];
+        const float x0  = delay[(size_t) (base & mask)];
+        const float x1  = delay[(size_t) ((base + 1) & mask)];
+        const float x2  = delay[(size_t) ((base + 2) & mask)];
+        const float c1 = 0.5f * (x1 - xm1);
+        const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
+        const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+        return ((c3 * frac + c2) * frac + c1) * frac + x0;
+    };
+    const auto wrap01 = [] (float v) noexcept { v -= std::floor (v); return v; };
 
-        if (controlsNeutral)
+    // Output protection: transparent below -1 dBFS, soft knee into a hard ceiling at 0 dBFS, NaN-safe.
+    const auto protect = [] (float v) noexcept -> float
+    {
+        if (! std::isfinite (v)) return 0.0f;
+        const float a = std::abs (v);
+        if (a <= 0.89f) return v;
+        const float soft = 0.89f + 0.11f * std::tanh ((a - 0.89f) / 0.11f);
+        return std::copysign (juce::jmin (1.0f, soft), v);
+    };
+
+    float blockPeak = 0.0f;
+    float depthAccum = 0.0f;
+
+    for (int s = 0; s < numSamples; ++s)
+    {
+        const float morphSigned   = morphSmoothed.getNextValue();
+        const float textureSigned = textureSmoothed.getNextValue();
+        const float airSigned     = airSmoothed.getNextValue();
+        const float formSigned    = formSmoothed.getNextValue();
+        const float blendNorm     = blendSmoothed.getNextValue();
+        const float robotMix      = robotSmoothed.getNextValue();
+        const float levelGain     = levelGainSmoothed.getNextValue();
+
+        // Tiny neutral window so a knob is fully off at its default.
+        const float morphAmt   = juce::jlimit (0.0f, 1.0f, (std::abs (morphSigned) - 0.006f) / 0.994f);
+        const float textureAmt = std::abs (textureSigned) > 0.01f ? std::abs (textureSigned) : 0.0f;
+        const float formAmt    = std::abs (formSigned) > 0.01f ? std::abs (formSigned) : 0.0f;
+        const float airAmt     = std::abs (airSigned) > 0.01f ? std::abs (airSigned) : 0.0f;
+        const float morphDepth = juce::jmin (1.0f, morphAmt * mode.depth);
+        const float textureDepth = juce::jmin (1.0f, textureAmt * mode.depth);
+
+        // Morph movement LFO (used as a gain wobble, never added into the audio)
+        float motionL = 0.0f, motionR = 0.0f;
+        if (morphAmt > 0.0f)
         {
-            // True neutral path: bypass all DSP and keep unity signal at baseline.
-            const float outLNeutral = rawInL;
-            const float outRNeutral = rawInR;
-
-            leftChannel[s] = outLNeutral;
-            if (rightChannel != nullptr)
-                rightChannel[s] = outRNeutral;
-
-            inputPrevLeft = rawInL;
-            inputPrevRight = rawInR;
-            inputDcStateLeft = 0.0f;
-            inputDcStateRight = 0.0f;
-            previousInputLeft = rawInL;
-            previousInputRight = rawInR;
-            previousWetLeft = rawInL;
-            previousWetRight = rawInR;
-            pitchAASmoothLeft = rawInL;
-            pitchAASmoothRight = rawInR;
-
-            pitchDelayLeft[static_cast<size_t> (pitchWriteIndex)] = rawInL;
-            pitchDelayRight[static_cast<size_t> (pitchWriteIndex)] = rawInR;
-            ++pitchWriteIndex;
-            if (pitchWriteIndex >= pitchDelaySize)
-                pitchWriteIndex = 0;
-            pitchReadPos = static_cast<float> (pitchWriteIndex - juce::jlimit (48, pitchDelaySize / 4, static_cast<int> (currentSampleRate * 0.004)));
-            while (pitchReadPos < 0.0f)
-                pitchReadPos += static_cast<float> (pitchDelaySize);
-
-            blockPeak = juce::jmax (blockPeak, std::abs (outLNeutral), std::abs (outRNeutral));
-            continue;
+            modulationPhase += juce::MathConstants<float>::twoPi * (0.24f + 1.25f * morphAmt) / sr;
+            if (modulationPhase >= juce::MathConstants<float>::twoPi * 100.0f)
+                modulationPhase -= juce::MathConstants<float>::twoPi * 100.0f;
+            const float a = std::sin (modulationPhase);
+            const float b = std::sin (modulationPhase * 1.73f + 0.92f);
+            motionL = (0.65f * a + 0.35f * b) * mode.motion;
+            motionR = (-0.55f * a + 0.45f * b) * mode.motion;
         }
 
-        // Simplified guaranteed-audible path for each control to avoid knob collapse into one tone.
+        // ── Pitch (shared delay write, two crossfaded grains) ──
+        const float rawL = dryLeft[s];
+        const float rawR = dryRight != nullptr ? dryRight[s] : rawL;
+        pitchDelayLeft[(size_t) pitchWriteIndex] = rawL;
+        pitchDelayRight[(size_t) pitchWriteIndex] = rawR;
+
+        float inL = rawL, inR = rawR;
+        if (pitchOn)
         {
-        float inL = rawInL;
-        float inR = rawInR;
-        float wetL = inL;
-        float wetR = inR;
-
-        pitchDelayLeft[static_cast<size_t> (pitchWriteIndex)] = inL;
-        pitchDelayRight[static_cast<size_t> (pitchWriteIndex)] = inR;
-
-        if (std::abs (pitch) > 0.1f)
-        {
-            const float ratio = std::pow (2.0f, pitch / 12.0f);
-
-            const auto readHermite = [this] (const std::vector<float>& delay, float pos) -> float
-            {
-                const int base = static_cast<int> (pos);
-                const float frac = pos - static_cast<float> (base);
-                const auto wrapped = [this, &delay] (int idx) -> float
-                {
-                    while (idx < 0)
-                        idx += pitchDelaySize;
-                    while (idx >= pitchDelaySize)
-                        idx -= pitchDelaySize;
-                    return delay[static_cast<size_t> (idx)];
-                };
-
-                const float xm1 = wrapped (base - 1);
-                const float x0  = wrapped (base);
-                const float x1  = wrapped (base + 1);
-                const float x2  = wrapped (base + 2);
-
-                const float c0 = x0;
-                const float c1 = 0.5f * (x1 - xm1);
-                const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
-                const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
-
-                return ((c3 * frac + c2) * frac + c1) * frac + c0;
-            };
-
-            const int windowSamples = juce::jlimit (192, pitchDelaySize / 8,
-                                                    static_cast<int> (currentSampleRate * 0.018));
-
-            const auto wrap01 = [] (float value) noexcept
-            {
-                while (value < 0.0f)
-                    value += 1.0f;
-                while (value >= 1.0f)
-                    value -= 1.0f;
-                return value;
-            };
-
-            const float phaseA = wrap01 (pitchReadPos);
+            const float phaseA = pitchPhase;
             const float phaseB = wrap01 (phaseA + 0.5f);
-
-            const float baseDelay = static_cast<float> (windowSamples) * 1.25f;
-            const float minDelay = static_cast<float> (windowSamples + 24);
-            const float maxDelay = static_cast<float> (pitchDelaySize - (windowSamples + 24));
-
-            const float offsetA = juce::jlimit (minDelay, maxDelay, baseDelay + phaseA * static_cast<float> (windowSamples));
-            const float offsetB = juce::jlimit (minDelay, maxDelay, baseDelay + phaseB * static_cast<float> (windowSamples));
-
-            auto readPosA = static_cast<float> (pitchWriteIndex) - offsetA;
-            auto readPosB = static_cast<float> (pitchWriteIndex) - offsetB;
-
-            while (readPosA < 0.0f)
-                readPosA += static_cast<float> (pitchDelaySize);
-            while (readPosB < 0.0f)
-                readPosB += static_cast<float> (pitchDelaySize);
-
-            const float sampAL = readHermite (pitchDelayLeft, readPosA);
-            const float sampAR = readHermite (pitchDelayRight, readPosA);
-            const float sampBL = readHermite (pitchDelayLeft, readPosB);
-            const float sampBR = readHermite (pitchDelayRight, readPosB);
-
+            float readA = static_cast<float> (pitchWriteIndex) - (baseDelay + phaseA * static_cast<float> (windowSamples));
+            float readB = static_cast<float> (pitchWriteIndex) - (baseDelay + phaseB * static_cast<float> (windowSamples));
+            if (readA < 0.0f) readA += static_cast<float> (pitchDelaySize);
+            if (readB < 0.0f) readB += static_cast<float> (pitchDelaySize);
             const float winA = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * phaseA);
             const float winB = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * phaseB);
             const float norm = 1.0f / juce::jmax (1.0e-5f, winA + winB);
-
-            const float shiftedL = (sampAL * winA + sampBL * winB) * norm;
-            const float shiftedR = (sampAR * winA + sampBR * winB) * norm;
-
-            // Keep pitch stage clean and deterministic.
-            wetL = shiftedL;
-            wetR = shiftedR;
-
-            const float pitchPhaseStep = (1.0f - ratio) / static_cast<float> (windowSamples);
-            pitchReadPos = wrap01 (phaseA + pitchPhaseStep);
+            inL = (readHermite (pitchDelayLeft, readA) * winA + readHermite (pitchDelayLeft, readB) * winB) * norm;
+            inR = (readHermite (pitchDelayRight, readA) * winA + readHermite (pitchDelayRight, readB) * winB) * norm;
+            pitchPhase = wrap01 (phaseA + pitchPhaseStep);
         }
         else
         {
-            // Re-lock phase when pitch control returns to neutral.
-            pitchReadPos = 0.0f;
+            pitchPhase = 0.0f;
         }
+        pitchWriteIndex = (pitchWriteIndex + 1) & (pitchDelaySize - 1);
 
-        ++pitchWriteIndex;
-        if (pitchWriteIndex >= pitchDelaySize)
-            pitchWriteIndex = 0;
+        const float stageIn[2] = { inL, inR };
+        const float rawIn[2] = { rawL, rawR };
+        const float motion[2] = { motionL, motionR };
+        float out[2] {};
 
-        if (formAmt > 0.01f)
+        for (int c = 0; c < 2; ++c)
         {
-            float formantL = formantFiltersLeft[0].processSample (wetL);
-            formantL = formantFiltersLeft[1].processSample (formantL);
-            formantL = formantFiltersLeft[2].processSample (formantL);
-            float formantR = formantFiltersRight[0].processSample (wetR);
-            formantR = formantFiltersRight[1].processSample (formantR);
-            formantR = formantFiltersRight[2].processSample (formantR);
+            auto& st = chState[(size_t) c];
+            float wet = stageIn[c];
 
-            const float bodyKeepL = 0.54f * wetL + 0.46f * inL;
-            const float bodyKeepR = 0.54f * wetR + 0.46f * inR;
-            const float shiftedFormL = formSigned >= 0.0f
-                                        ? (0.70f * formantL + 0.30f * bodyKeepL)
-                                        : (0.86f * formantL + 0.14f * bodyKeepL);
-            const float shiftedFormR = formSigned >= 0.0f
-                                        ? (0.70f * formantR + 0.30f * bodyKeepR)
-                                        : (0.86f * formantR + 0.14f * bodyKeepR);
-            const float formMix = juce::jlimit (0.0f, 1.0f, 0.24f + 0.68f * formAmt);
-            wetL = juce::jmap (formMix, wetL, shiftedFormL);
-            wetR = juce::jmap (formMix, wetR, shiftedFormR);
-        }
-
-        if (morphAmt > 0.0005f)
-        {
-            modulationPhase += juce::MathConstants<float>::twoPi * (0.24f + 1.25f * morphAmt) / static_cast<float> (currentSampleRate);
-            if (modulationPhase >= juce::MathConstants<float>::twoPi)
-                modulationPhase -= juce::MathConstants<float>::twoPi;
-
-            const float motionA = std::sin (modulationPhase);
-            const float motionB = std::sin (modulationPhase * 1.73f + 0.92f);
-            const float morphMix = juce::jlimit (0.0f, 1.0f, 0.28f + 0.72f * morphAmt);
-            float shapedL = wetL;
-            float shapedR = wetR;
-
-            const float lowL = 0.74f * previousWetLeft + 0.26f * wetL;
-            const float lowR = 0.74f * previousWetRight + 0.26f * wetR;
-            const float highL = wetL - lowL;
-            const float highR = wetR - lowR;
-
-            if (morphSigned >= 0.0f)
+            // ── Form: move the formants (throat size) ──
+            if (formAmt > 0.0f)
             {
-                // Positive morph: forward, modern, synthetic character without hard clipping.
-                const float edgeLiftL = lowL + highL * (1.0f + 1.85f * morphAmt);
-                const float edgeLiftR = lowR + highR * (1.0f + 1.85f * morphAmt);
-
-                const float phaseWarpDepth = 0.01f + 0.07f * morphAmt;
-                const float phaseWarpL = (motionA * 0.65f + motionB * 0.35f) * phaseWarpDepth;
-                const float phaseWarpR = (motionA * -0.55f + motionB * 0.45f) * phaseWarpDepth;
-
-                const float formantPushL = edgeLiftL + (0.22f + 0.40f * morphAmt) * (edgeLiftL - previousWetLeft);
-                const float formantPushR = edgeLiftR + (0.22f + 0.40f * morphAmt) * (edgeLiftR - previousWetRight);
-
-                const float animatedL = formantPushL + phaseWarpL;
-                const float animatedR = formantPushR + phaseWarpR;
-
-                // Soft cubic shaping preserves detail better than heavy tanh drive.
-                // NOTE: x - k*x^3 is only monotonic (and bounded) for |x| <= 1/sqrt(3k) -
-                // beyond that it diverges to +/-infinity. Broadband/transient-heavy input
-                // (real vocals, not just clean tones) can push animatedL/R past that
-                // threshold via the formantPush rate-of-change term above, and the
-                // resulting Infinity/NaN poisons previousWetLeft/Right permanently since
-                // they feed back into every subsequent sample - this was the root cause
-                // of Morph causing total, non-recovering silence. Clamping into the
-                // monotonic-safe domain first makes divergence impossible while leaving
-                // the shaping curve untouched for the normal operating range.
-                const float cubicAmt = 0.08f + 0.22f * morphAmt;
-                const float cubicSafeLimit = 1.0f / std::sqrt (3.0f * juce::jmax (cubicAmt, 1.0e-6f));
-                const float animatedLSafe = juce::jlimit (-cubicSafeLimit, cubicSafeLimit, animatedL);
-                const float animatedRSafe = juce::jlimit (-cubicSafeLimit, cubicSafeLimit, animatedR);
-                const float softL = animatedLSafe - cubicAmt * animatedLSafe * animatedLSafe * animatedLSafe;
-                const float softR = animatedRSafe - cubicAmt * animatedRSafe * animatedRSafe * animatedRSafe;
-
-                const float cleanKeep = juce::jmap (morphAmt, 0.72f, 0.46f);
-                shapedL = cleanKeep * edgeLiftL + (1.0f - cleanKeep) * softL;
-                shapedR = cleanKeep * edgeLiftR + (1.0f - cleanKeep) * softR;
+                auto& f = c == 0 ? formantFiltersLeft : formantFiltersRight;
+                float shaped = f[0].processSample (wet);
+                shaped = f[1].processSample (shaped);
+                shaped = f[2].processSample (shaped);
+                const float bodyKeep = 0.54f * wet + 0.46f * stageIn[c];
+                const float shifted = formSigned >= 0.0f ? (0.70f * shaped + 0.30f * bodyKeep)
+                                                         : (0.86f * shaped + 0.14f * bodyKeep);
+                const float formMix = juce::jlimit (0.0f, 1.0f, 0.24f + 0.68f * formAmt);
+                const float formComp = 1.0f / (1.0f + 0.35f * formAmt * mode.formRange);
+                wet = juce::jmap (formMix, wet, shifted * formComp);
             }
             else
             {
-                // Negative morph: smoother/rounder but preserve vocal air and intelligibility.
-                const float smoothL = 0.72f * wetL + 0.28f * previousWetLeft;
-                const float smoothR = 0.72f * wetR + 0.28f * previousWetRight;
-
-                const float bodyL = lowL * (1.02f + 0.12f * morphAmt);
-                const float bodyR = lowR * (1.02f + 0.12f * morphAmt);
-
-                const float airKeep = juce::jmap (morphAmt, 0.72f, 0.54f);
-                const float airL = highL * airKeep;
-                const float airR = highR * airKeep;
-
-                const float movementL = (motionA * 0.5f + motionB * 0.5f) * (0.004f + 0.02f * morphAmt);
-                const float movementR = (motionA * -0.45f + motionB * 0.55f) * (0.004f + 0.02f * morphAmt);
-
-                const float roundedL = bodyL + 0.70f * smoothL + airL + movementL;
-                const float roundedR = bodyR + 0.70f * smoothR + airR + movementR;
-                shapedL = juce::jmap (juce::jlimit (0.0f, 1.0f, 0.44f + 0.46f * morphAmt), wetL, roundedL);
-                shapedR = juce::jmap (juce::jlimit (0.0f, 1.0f, 0.44f + 0.46f * morphAmt), wetR, roundedR);
+                // keep the filters' memory fresh so turning Form on does not click
+                auto& f = c == 0 ? formantFiltersLeft : formantFiltersRight;
+                f[0].processSample (wet); f[1].processSample (wet); f[2].processSample (wet);
             }
 
-            const float morphComp = 1.0f / (1.0f + 0.12f * morphAmt);
-            shapedL *= morphComp;
-            shapedR *= morphComp;
-            wetL = juce::jmap (morphMix, wetL, shapedL);
-            wetR = juce::jmap (morphMix, wetR, shapedR);
-        }
+            // ── Morph: + forward synthetic edge, - rounder and smoother ──
+            st.morphLow += morphLowCoeff * (wet - st.morphLow);
+            st.morphSmooth += morphSmoothCoeff * (wet - st.morphSmooth);
+            const float low = st.morphLow;
+            const float high = wet - low;
+            const float slope = wet - st.morphPrevIn;
+            st.morphPrevIn = wet;
 
-        if (textureAmt > 0.01f)
-        {
-            const float warmL = std::tanh (wetL * (1.0f + 1.8f * textureAmt));
-            const float warmR = std::tanh (wetR * (1.0f + 1.8f * textureAmt));
-            const float gritL = std::sin (wetL * (1.0f + 4.6f * textureAmt));
-            const float gritR = std::sin (wetR * (1.0f + 4.6f * textureAmt));
-            const float steps = juce::jmap (textureAmt, 20.0f, 6.0f);
-            const float digitalL = std::round (gritL * steps) / steps;
-            const float digitalR = std::round (gritR * steps) / steps;
-            const float softenedL = 0.82f * wetL + 0.18f * previousWetLeft;
-            const float softenedR = 0.82f * wetR + 0.18f * previousWetRight;
-
-            float texL = textureSigned >= 0.0f ? juce::jmap (juce::jlimit (0.0f, 1.0f, textureAmt * 1.10f), warmL, gritL)
-                                                : softenedL;
-            float texR = textureSigned >= 0.0f ? juce::jmap (juce::jlimit (0.0f, 1.0f, textureAmt * 1.10f), warmR, gritR)
-                                                : softenedR;
-
-            if (textureSigned >= 0.0f)
+            if (morphAmt > 0.0f)
             {
-                const float gritToDigital = juce::jlimit (0.0f, 1.0f, juce::jmax (0.0f, textureAmt - 0.50f) * 2.0f);
-                texL = juce::jmap (gritToDigital, texL, digitalL);
-                texR = juce::jmap (gritToDigital, texR, digitalR);
+                float shaped;
+                if (morphSigned >= 0.0f)
+                {
+                    const float edgeGain = 1.0f + 1.85f * morphDepth * mode.edge * (1.0f + 0.25f * motion[c]);
+                    const float lifted = low + high * edgeGain;
+                    const float pushed = lifted + (0.18f + 0.30f * morphDepth) * mode.edge * slope;
+                    const float cubicAmt = 0.08f + 0.22f * morphDepth;
+                    const float lim = 1.0f / std::sqrt (3.0f * cubicAmt);
+                    const float x = juce::jlimit (-lim, lim, pushed);
+                    const float soft = x - cubicAmt * x * x * x;
+                    const float cleanKeep = juce::jmap (morphDepth, 0.72f, 0.46f);
+                    shaped = cleanKeep * lifted + (1.0f - cleanKeep) * soft;
+                }
+                else
+                {
+                    const float body = low * (1.02f + 0.12f * morphDepth);
+                    // keep the body, gently soften the mids, roll off the harsh top
+                    const float mids = (st.morphSmooth - low) * (0.92f - 0.25f * morphDepth);
+                    const float rounded = (body + mids) * (1.0f + (0.02f + 0.05f * morphDepth) * motion[c]);
+                    shaped = juce::jmap (juce::jlimit (0.0f, 1.0f, 0.44f + 0.46f * morphDepth), wet, rounded);
+                }
+                const float morphMix = juce::jlimit (0.0f, 1.0f, 0.28f + 0.72f * morphDepth);
+                wet = juce::jmap (morphMix, wet, shaped / (1.0f + 0.12f * morphDepth));
             }
 
-            const float texMix = juce::jlimit (0.0f, 1.0f, 0.16f + 0.74f * textureAmt);
-            wetL = juce::jmap (texMix, wetL, texL);
-            wetR = juce::jmap (texMix, wetR, texR);
+            // ── Texture: + warm → grit → digital, - softer ──
+            st.textureLow += textureLowCoeff * (wet - st.textureLow);
+            if (textureAmt > 0.0f)
+            {
+                float tex;
+                if (textureSigned >= 0.0f)
+                {
+                    const float warm = std::tanh (wet * (1.0f + 1.8f * textureDepth));
+                    const float grit = std::sin (juce::jlimit (-1.5f, 1.5f, wet * (1.0f + 4.6f * textureDepth * juce::jmax (0.3f, mode.grit))));
+                    tex = juce::jmap (juce::jlimit (0.0f, 1.0f, textureDepth * 1.10f * mode.grit), warm, grit);
+                    if (mode.digital > 0.0f)
+                    {
+                        const float steps = juce::jmap (textureDepth, 24.0f, 6.0f);
+                        const float digital = std::round (tex * steps) / steps;
+                        const float start = 0.75f - 0.40f * mode.digital;   // Digital mode steps in earlier
+                        const float toDigital = juce::jlimit (0.0f, 1.0f, (textureDepth - start) * 2.0f) * mode.digital;
+                        tex = juce::jmap (toDigital, tex, digital);
+                    }
+                }
+                else
+                {
+                    tex = st.textureLow;
+                }
+                const float texMix = juce::jlimit (0.0f, 1.0f, 0.16f + 0.74f * textureDepth);
+                wet = juce::jmap (texMix, wet, tex);
+            }
+
+            // ── Robot (Robot mode only): ring modulator + metallic comb ──
+            if (robotMix > 0.0005f)
+            {
+                auto& comb = c == 0 ? combLeft : combRight;
+                const int combSize = static_cast<int> (comb.size());
+                int readIdx = combWriteIndex - combDelay;
+                if (readIdx < 0) readIdx += combSize;
+                const float resonant = wet + combFeedback * comb[(size_t) readIdx];
+                comb[(size_t) combWriteIndex] = resonant;
+                const float metallic = resonant * (1.0f - combFeedback);
+                const float ring = wet * std::sin (robotPhase) * 1.41f;
+                const float robotAmount = robotMix * juce::jlimit (0.0f, 1.0f, 0.70f + 0.30f * morphSigned);
+                wet = juce::jmap (robotAmount, wet, 0.55f * ring + 0.45f * metallic * 1.6f);
+            }
+
+            // ── Air: + sparkle, - darker ──
+            st.airLow += airLowCoeff * (wet - st.airLow);
+            if (airAmt > 0.0f)
+            {
+                if (airSigned > 0.0f)
+                {
+                    const float band = wet - st.airLow;
+                    const float excite = std::tanh (band * (1.6f + 5.0f * airAmt));
+                    wet += excite * (0.10f + 0.30f * airAmt) * mode.air;
+                }
+                else
+                {
+                    const float darkHz = juce::jmap (airAmt, 14000.0f, 3200.0f);
+                    st.darkLow += onePole (darkHz) * (wet - st.darkLow);
+                    wet = juce::jmap (juce::jlimit (0.0f, 1.0f, 0.35f + 0.65f * airAmt), wet, st.darkLow);
+                }
+            }
+            if (airSigned >= 0.0f || airAmt == 0.0f)
+                st.darkLow = wet;
+
+            // Level match: measure before, apply the (smoothed) gain that keeps wet as loud as the input
+            inPowAccum += stageIn[c] * stageIn[c];
+            wetPowAccum += wet * wet;
+            wet *= levelGain;
+
+            // DC blocker on what the effect added (leaves the untouched signal bit-exact)
+            const float added = wet - stageIn[c];
+            st.dcOut = added - st.dcIn + dcCoeff * st.dcOut;
+            st.dcIn = added;
+            wet = stageIn[c] + st.dcOut;
+
+            // Equal-power dry / wet blend
+            const float dryGain = std::cos (blendNorm * juce::MathConstants<float>::halfPi);
+            const float wetGain = std::sin (blendNorm * juce::MathConstants<float>::halfPi);
+            const float headroom = 1.0f / juce::jmax (1.0f, dryGain + wetGain);
+            out[c] = (rawIn[c] * dryGain + wet * wetGain) * headroom;
         }
 
-        if (airAmt > 0.01f)
+        if (robotMix > 0.0005f)
         {
-            const float smooth = std::exp (-juce::MathConstants<float>::twoPi * 4200.0f / static_cast<float> (currentSampleRate));
-            airSmoothLeft = smooth * airSmoothLeft + (1.0f - smooth) * wetL;
-            airSmoothRight = smooth * airSmoothRight + (1.0f - smooth) * wetR;
-            const float airBandL = wetL - airSmoothLeft;
-            const float airBandR = wetR - airSmoothRight;
-            const float exciteL = std::tanh (airBandL * (1.6f + 5.0f * airAmt));
-            const float exciteR = std::tanh (airBandR * (1.6f + 5.0f * airAmt));
-            wetL += exciteL * (0.10f + 0.30f * airAmt);
-            wetR += exciteR * (0.10f + 0.30f * airAmt);
+            combWriteIndex = (combWriteIndex + 1) % static_cast<int> (combLeft.size());
+            robotPhase += robotPhaseStep;
+            if (robotPhase >= juce::MathConstants<float>::twoPi)
+                robotPhase -= juce::MathConstants<float>::twoPi;
         }
 
-        const bool effectActiveSimple = (pitchAmountNorm > 0.01f)
-                                      || (morphAmt > 0.01f)
-                                      || (textureAmt > 0.01f)
-                                      || (formAmt > 0.01f)
-                                      || (airAmt > 0.01f);
-
-        if (effectActiveSimple)
-        {
-            const float wetComp = 1.0f / (1.0f + 0.16f * textureAmt + 0.10f * morphAmt + 0.022f * std::abs (pitch));
-            wetL *= wetComp;
-            wetR *= wetComp;
-        }
-
-        const float dryGain = std::cos (blendNorm * juce::MathConstants<float>::halfPi);
-        const float wetGain = std::sin (blendNorm * juce::MathConstants<float>::halfPi);
-        const float mixHeadroom = 1.0f / juce::jmax (1.0f, dryGain + wetGain);
-        const float outL = (rawInL * dryGain + wetL * wetGain) * mixHeadroom;
-        const float outR = (rawInR * dryGain + wetR * wetGain) * mixHeadroom;
+        const bool untouched = ! pitchOn && morphAmt == 0.0f && textureAmt == 0.0f && formAmt == 0.0f
+                               && airAmt == 0.0f && robotMix <= 0.0005f;
+        float outL = untouched ? out[0] : protect (out[0]);
+        float outR = untouched ? out[1] : protect (out[1]);
+        if (! std::isfinite (outL)) outL = 0.0f;
+        if (! std::isfinite (outR)) outR = 0.0f;
 
         leftChannel[s] = outL;
         if (rightChannel != nullptr)
             rightChannel[s] = outR;
 
-        previousWetLeft = wetL;
-        previousWetRight = wetR;
-        previousInputLeft = rawInL;
-        previousInputRight = rawInR;
+        // Level match: every 64 samples, steer the gain towards input loudness (~300 ms memory).
+        // Counted across blocks, so the result does not depend on the host's buffer size.
+        levelActive = levelActive || ! untouched;
+        if (++levelCounter >= 64)
+        {
+            const float k = 1.0f - std::exp (-64.0f / (0.30f * sr));
+            levelInPow  += k * (inPowAccum  - levelInPow);
+            levelWetPow += k * (wetPowAccum - levelWetPow);
+            float target = 1.0f;
+            if (levelActive && levelInPow > 1.0e-10f && levelWetPow > 1.0e-10f)
+                target = juce::jlimit (0.125f, 2.0f, std::sqrt (levelInPow / levelWetPow));
+            if (! std::isfinite (target)) target = 1.0f;
+            levelGainSmoothed.setTargetValue (target);
+            levelCounter = 0;
+            inPowAccum = wetPowAccum = 0.0f;
+            levelActive = false;
+        }
+
+        pushNextSampleIntoAnalyzer (0.5f * (rawL + rawR));
         blockPeak = juce::jmax (blockPeak, std::abs (outL), std::abs (outR));
-        continue;
-        }
-
-        const float dcL = (rawInL - inputPrevLeft) + 0.9995f * inputDcStateLeft;
-        const float dcR = (rawInR - inputPrevRight) + 0.9995f * inputDcStateRight;
-        const float inL = 0.88f * rawInL + 0.12f * dcL;
-        const float inR = 0.88f * rawInR + 0.12f * dcR;
-        inputPrevLeft = rawInL;
-        inputPrevRight = rawInR;
-        inputDcStateLeft = dcL;
-        inputDcStateRight = dcR;
-
-        float wetL = inL;
-        float wetR = inR;
-
-        if ((inL >= 0.0f) != (previousInputLeft >= 0.0f))
-            subOctavePolarityLeft = !subOctavePolarityLeft;
-        if ((inR >= 0.0f) != (previousInputRight >= 0.0f))
-            subOctavePolarityRight = !subOctavePolarityRight;
-
-        // ===== PITCH STAGE =====
-        // Real pitch shift via circular-buffer resampling.
-        pitchDelayLeft[static_cast<size_t> (pitchWriteIndex)] = inL;
-        pitchDelayRight[static_cast<size_t> (pitchWriteIndex)] = inR;
-
-        if (std::abs (pitch) > 0.1f)
-        {
-            const float ratio = std::pow (2.0f, pitch / 12.0f);
-            const auto readInterp = [this] (const std::vector<float>& delay, float readPos) -> float
-            {
-                const int i0 = static_cast<int> (readPos);
-                const int i1 = (i0 + 1) % pitchDelaySize;
-                const float frac = readPos - static_cast<float> (i0);
-                const float s0 = delay[static_cast<size_t> (i0)];
-                const float s1 = delay[static_cast<size_t> (i1)];
-                return s0 + frac * (s1 - s0);
-            };
-
-            const float shiftedL = readInterp (pitchDelayLeft, pitchReadPos);
-            const float shiftedR = readInterp (pitchDelayRight, pitchReadPos);
-            const float pitchMix = juce::jlimit (0.0f, 1.0f, 0.18f + 0.82f * pitchAmountNorm);
-
-            wetL = juce::jmap (pitchMix, wetL, 0.85f * shiftedL + 0.15f * inL);
-            wetR = juce::jmap (pitchMix, wetR, 0.85f * shiftedR + 0.15f * inR);
-
-            pitchReadPos += ratio;
-        }
-
-        ++pitchWriteIndex;
-        if (pitchWriteIndex >= pitchDelaySize)
-            pitchWriteIndex = 0;
-
-        const int targetDelay = juce::jlimit (256, pitchDelaySize / 2, static_cast<int> (currentSampleRate * 0.018));
-        float distance = static_cast<float> (pitchWriteIndex) - pitchReadPos;
-        if (distance < 0.0f)
-            distance += static_cast<float> (pitchDelaySize);
-
-        if (distance < 96.0f || distance > static_cast<float> (pitchDelaySize - 256))
-            pitchReadPos = static_cast<float> (pitchWriteIndex - targetDelay);
-
-        while (pitchReadPos < 0.0f)
-            pitchReadPos += static_cast<float> (pitchDelaySize);
-        while (pitchReadPos >= static_cast<float> (pitchDelaySize))
-            pitchReadPos -= static_cast<float> (pitchDelaySize);
-
-        previousInputLeft = inL;
-        previousInputRight = inR;
-
-        // ===== REDUCTION FILTER BANK =====
-        // Only apply if morph is meaningfully beyond neutral (very low threshold so effects activate immediately)
-        if (morphNorm > 0.002f)
-        {
-            for (size_t i = 0; i < smoothingBandCount; ++i)
-            {
-                wetL = leftReductionFilters[i].processSample (wetL);
-                wetR = rightReductionFilters[i].processSample (wetR);
-            }
-            // Keep the reduction stage characterful, but avoid collapsing every preset into the same harsh tone.
-            wetL = juce::jmap (reductionAmount, inL, wetL);
-            wetR = juce::jmap (reductionAmount, inR, wetR);
-        }
-
-        const float lowL = 0.93f * previousWetLeft + 0.07f * wetL;
-        const float lowR = 0.93f * previousWetRight + 0.07f * wetR;
-        const float highL = wetL - lowL;
-        const float highR = wetR - lowR;
-        const float satL = std::tanh (highL * textureDrive);
-        const float satR = std::tanh (highR * textureDrive);
-        // Only apply texture saturation if texture is meaningfully beyond neutral
-        if (textureNorm > 0.002f)
-        {
-            wetL = lowL + juce::jmap (textureMix, highL, satL);
-            wetR = lowR + juce::jmap (textureMix, highR, satR);
-        }
-
-        // ===== FORMANT / IDENTITY STAGE =====
-        // Formant filters are updated with neutral gains when formNorm < 0.002f, so they don't affect the signal at baseline
-        float formantL = formantFiltersLeft[0].processSample (wetL);
-        formantL = formantFiltersLeft[1].processSample (formantL);
-        formantL = formantFiltersLeft[2].processSample (formantL);
-        float formantR = formantFiltersRight[0].processSample (wetR);
-        formantR = formantFiltersRight[1].processSample (formantR);
-        formantR = formantFiltersRight[2].processSample (formantR);
-
-        // Only apply formant morphing if form is meaningfully beyond neutral
-        if (std::abs (formNorm) > 0.002f)
-        {
-            const float throatL = std::tanh ((formantL + formBias * (0.10f + 0.10f * formNorm)) * (1.0f + formNorm * 0.45f));
-            const float throatR = std::tanh ((formantR + formBias * (0.10f + 0.10f * formNorm)) * (1.0f + formNorm * 0.45f));
-            const float formantMix = juce::jlimit (0.0f, 1.0f, std::abs (formNorm) * 0.52f);
-            wetL = juce::jmap (formantMix, wetL, throatL);
-            wetR = juce::jmap (formantMix, wetR, throatR);
-        }
-
-        // ===== MORPH STAGE =====
-        // Only apply morphing effects if morph is meaningfully beyond neutral
-        if (morphNorm > 0.002f)
-        {
-            const float rectL = (2.0f * std::abs (wetL) - 1.0f);
-            const float rectR = (2.0f * std::abs (wetR) - 1.0f);
-            const float asymL = std::tanh ((wetL + rectL * formBias * morphSign) * morphDrive);
-            const float asymR = std::tanh ((wetR + rectR * formBias * morphSign) * morphDrive);
-            const float foldL = std::sin (wetL * (1.0f + 1.9f * morphCharacter));
-            const float foldR = std::sin (wetR * (1.0f + 1.9f * morphCharacter));
-            const float morphedL = juce::jmap (foldMix, asymL, foldL);
-            const float morphedR = juce::jmap (foldMix, asymR, foldR);
-
-            const float env = 0.5f * (std::abs (inL) + std::abs (inR));
-            const float dynamicMorph = juce::jlimit (0.0f, 1.0f, 0.06f + morphCharacter * (0.52f + env * 0.55f));
-            wetL = juce::jmap (dynamicMorph, wetL, morphedL);
-            wetR = juce::jmap (dynamicMorph, wetR, morphedR);
-
-            // Octave-up via full-wave shaping and sub-octave via divide-by-two style polarity toggling.
-            const float octaveUpL = std::tanh ((2.0f * std::abs (wetL) - 0.95f) * (0.85f + 1.55f * octaveLayer));
-            const float octaveUpR = std::tanh ((2.0f * std::abs (wetR) - 0.95f) * (0.85f + 1.55f * octaveLayer));
-
-            const float pitchedL = wetL;
-            const float pitchedR = wetR;
-
-            const float subRawL = subOctavePolarityLeft ? std::abs (pitchedL) : -std::abs (pitchedL);
-            const float subRawR = subOctavePolarityRight ? std::abs (pitchedR) : -std::abs (pitchedR);
-            const float subOctL = std::tanh (subRawL * (0.95f + 0.95f * octaveLayer));
-            const float subOctR = std::tanh (subRawR * (0.95f + 0.95f * octaveLayer));
-
-            wetL += highVoiceMix * octaveUpL + lowVoiceMix * subOctL;
-            wetR += highVoiceMix * octaveUpR + lowVoiceMix * subOctR;
-        }
-
-        // ===== HARMONIC / TEXTURE STAGE =====
-        // Only apply harmonic distortions if texture is meaningfully beyond neutral
-        if (textureNorm > 0.002f)
-        {
-            const float preTextureL = wetL;
-            const float preTextureR = wetR;
-            const float warmL = std::tanh (wetL * (1.0f + textureNorm * 1.35f * mode.warmWeight));
-            const float warmR = std::tanh (wetR * (1.0f + textureNorm * 1.35f * mode.warmWeight));
-            const float gritL = std::sin (wetL * (1.0f + textureNorm * 3.1f * mode.gritWeight));
-            const float gritR = std::sin (wetR * (1.0f + textureNorm * 3.1f * mode.gritWeight));
-            const float bits = juce::jmap (textureNorm, 10.0f, 26.0f);
-            const float digitalL = std::round (gritL * bits * mode.digitalWeight) / (bits * mode.digitalWeight + 1.0e-5f);
-            const float digitalR = std::round (gritR * bits * mode.digitalWeight) / (bits * mode.digitalWeight + 1.0e-5f);
-            const float harmonicMix = juce::jlimit (0.0f, 1.0f, 0.08f + textureNorm * (0.45f + 0.22f * mode.texture));
-            const float digitalMix = juce::jlimit (0.0f, 1.0f, juce::jmax (0.0f, textureNorm - 0.45f) * 1.10f);
-            float harmonicL = juce::jmap (harmonicMix, wetL, juce::jmap (0.5f, warmL, gritL));
-            float harmonicR = juce::jmap (harmonicMix, wetR, juce::jmap (0.5f, warmR, gritR));
-            harmonicL = juce::jmap (digitalMix, harmonicL, digitalL);
-            harmonicR = juce::jmap (digitalMix, harmonicR, digitalR);
-
-            // Prevent MORPH+TEXTURE+FORM stacks from collapsing into one generic distortion tone.
-            const float comboDensity = morphNorm * textureNorm * (0.55f + 0.45f * std::abs (formNorm));
-            const float antiCollapseMix = juce::jlimit (0.0f, 0.46f, comboDensity * 0.46f);
-            wetL = juce::jmap (antiCollapseMix, harmonicL, 0.62f * harmonicL + 0.38f * preTextureL);
-            wetR = juce::jmap (antiCollapseMix, harmonicR, 0.62f * harmonicR + 0.38f * preTextureR);
-        }
-
-        if (robotAmount > 0.0f)
-        {
-            const float inMono = 0.5f * (inL + inR);
-            robotEnvelope = 0.994f * robotEnvelope + 0.006f * std::abs (inMono);
-
-            const float carrier = std::sin (robotCarrierPhase);
-            const float quantL = std::round (wetL * robotQuantSteps) / robotQuantSteps;
-            const float quantR = std::round (wetR * robotQuantSteps) / robotQuantSteps;
-
-            ++robotCounter;
-            if (robotCounter >= static_cast<int> (robotSample))
-            {
-                robotCounter = 0;
-                heldRobotL = quantL;
-                heldRobotR = quantR;
-            }
-
-            const float robotL = std::tanh ((heldRobotL * 0.65f + quantL * 0.35f) * (0.8f + robotEnvelope * 7.0f) * carrier);
-            const float robotR = std::tanh ((heldRobotR * 0.65f + quantR * 0.35f) * (0.8f + robotEnvelope * 7.0f) * carrier);
-
-            wetL = juce::jmap (robotAmount, wetL, robotL);
-            wetR = juce::jmap (robotAmount, wetR, robotR);
-
-            robotCarrierPhase += robotPhaseStep;
-            if (robotCarrierPhase > juce::MathConstants<float>::twoPi)
-                robotCarrierPhase -= juce::MathConstants<float>::twoPi;
-        }
-
-        // ===== AIR & MOTION ENHANCEMENT =====
-        // Only apply air/motion effects if air parameter is meaningfully beyond neutral
-        if (airNorm > 0.002f || motionDepth > 0.001f)
-        {
-            airSmoothLeft = airSmoothCoeff * airSmoothLeft + (1.0f - airSmoothCoeff) * wetL;
-            airSmoothRight = airSmoothCoeff * airSmoothRight + (1.0f - airSmoothCoeff) * wetR;
-            const float airBandL = wetL - airSmoothLeft;
-            const float airBandR = wetR - airSmoothRight;
-            const float airExciteL = std::tanh (airBandL * (1.3f + airNorm * 6.5f));
-            const float airExciteR = std::tanh (airBandR * (1.3f + airNorm * 6.5f));
-            if (airNorm > 0.06f)
-            {
-                wetL += airExciteMix * airExciteL;
-                wetR += airExciteMix * airExciteR;
-            }
-
-            const float polishedL = airSmoothLeft + airBandL * 0.62f;
-            const float polishedR = airSmoothRight + airBandR * 0.62f;
-            if (airNorm > 0.06f)
-            {
-                wetL = juce::jmap (airPolishMix, wetL, polishedL);
-                wetR = juce::jmap (airPolishMix, wetR, polishedR);
-            }
-
-            const float diffL = wetL - previousWetLeft;
-            const float diffR = wetR - previousWetRight;
-            previousWetLeft = wetL;
-            previousWetRight = wetR;
-
-            if (airNorm > 0.06f)
-            {
-                wetL += diffL * airEnhance;
-                wetR += diffR * airEnhance;
-            }
-
-            if (motionDepth > 0.01f)
-            {
-                const float motion = std::sin (modulationPhase);
-                modulationPhase += phaseStep;
-                if (modulationPhase > juce::MathConstants<float>::twoPi)
-                    modulationPhase -= juce::MathConstants<float>::twoPi;
-
-                wetL *= (1.0f + motionDepth * motion);
-                wetR *= (1.0f - motionDepth * motion);
-            }
-        }
-        else
-        {
-            previousWetLeft = wetL;
-            previousWetRight = wetR;
-        }
-
-        // Loudness compensation so creative transformation is heard as character, not just level increase.
-        const bool effectActive = (pitchAmountNorm > 0.01f)
-                               || (morphNorm > 0.002f)
-                               || (textureNorm > 0.002f)
-                               || (formNorm > 0.002f)
-                               || (airNorm > 0.002f);
-
-        if (effectActive)
-        {
-            const float wetComp = 1.0f / (1.0f + textureNorm * 0.24f + morphNorm * 0.20f + std::abs (pitch) * 0.015f);
-            wetL *= wetComp;
-            wetR *= wetComp;
-
-            // Soft output protection keeps aggressive combinations controlled.
-            wetL = std::tanh (wetL * 1.03f) * 0.98f;
-            wetR = std::tanh (wetR * 1.03f) * 0.98f;
-        }
-
-        const float dryGain = std::cos (blendNorm * juce::MathConstants<float>::halfPi);
-        const float wetGain = std::sin (blendNorm * juce::MathConstants<float>::halfPi);
-
-        const float outL = dryLeft[s] * dryGain + wetL * wetGain;
-        const float dryRs = dryRight != nullptr ? dryRight[s] : dryLeft[s];
-        const float outR = dryRs * dryGain + wetR * wetGain;
-
-        leftChannel[s] = outL;
-        if (rightChannel != nullptr)
-            rightChannel[s] = outR;
-
-        blockPeak = juce::jmax (blockPeak, std::abs (outL), std::abs (outR));
+        depthAccum += juce::jmax (juce::jmax (morphDepth, textureDepth), juce::jmax (formAmt, airAmt), robotMix);
     }
 
-    pitchDownPhase = static_cast<float> (robotCounter) / robotSample;
+    // If anything ever went non-finite inside a filter, start clean next block instead of staying silent.
+    for (const auto& st : chState)
+        if (! std::isfinite (st.morphLow + st.morphSmooth + st.textureLow + st.airLow + st.darkLow + st.dcOut))
+        {
+            resetVoiceState();
+            break;
+        }
 
+    displayDepth.store (depthAccum / static_cast<float> (numSamples));
     outputPeakLevel.store (blockPeak);
     refreshAnalyzerData();
 }

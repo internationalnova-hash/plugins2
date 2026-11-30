@@ -12,7 +12,7 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "" FORCE)
 endif()
 
-project(NovaVoice VERSION 1.0.0)
+project(NovaVoice VERSION 1.0.1)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -199,6 +199,43 @@ endif()
 include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/NovaLicense/NovaLicense.cmake)
 nova_license_enable(NovaVoice)
 nova_license_test_target(NovaVoiceOfflineDiag)
+
+# ── Audit harness: real vocal through every control and Voice Mode ──
+juce_add_console_app(NovaVoiceAudit
+    COMPANY_NAME "Nova Audio"
+    BUNDLE_ID "com.internationalnova.novavoice.audit"
+    VERSION ${PROJECT_VERSION}
+)
+target_sources(NovaVoiceAudit PRIVATE
+    Tests/VoiceAudit.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+)
+target_include_directories(NovaVoiceAudit PRIVATE Source)
+target_link_libraries(NovaVoiceAudit PRIVATE
+    NovaVoice_WebUI
+    juce::juce_audio_basics
+    juce::juce_audio_devices
+    juce::juce_audio_formats
+    juce::juce_audio_processors
+    juce::juce_audio_utils
+    juce::juce_core
+    juce::juce_data_structures
+    juce::juce_dsp
+    juce::juce_events
+    juce::juce_graphics
+    juce::juce_gui_basics
+    juce::juce_gui_extra
+    juce::juce_recommended_config_flags
+)
+juce_generate_juce_header(NovaVoiceAudit)
+target_compile_definitions(NovaVoiceAudit PRIVATE
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_WEB_BROWSER=1
+    JUCE_USE_CURL=0
+    JucePlugin_Name="NovaVoiceAudit"
+)
+nova_license_test_target(NovaVoiceAudit)
 
 # Windows: WebView2 (Edge) backend for the WebView UI (no-op on macOS)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/cmake/NovaWindows.cmake)

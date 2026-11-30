@@ -58,15 +58,15 @@ public:
 private:
     static constexpr int fftOrder = 11;
     static constexpr int fftSize = 1 << fftOrder;
-    static constexpr size_t smoothingBandCount = 24;
 
     using IIRFilter = juce::dsp::IIR::Filter<float>;
 
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-    void initialiseBandLayout();
 
     void pushNextSampleIntoAnalyzer (float sample) noexcept;
     void refreshAnalyzerData();
+    void updateFormantFilters (float formSigned, float formRange);
+    void resetVoiceState();
 
     juce::dsp::FFT fft { fftOrder };
     juce::dsp::WindowingFunction<float> window { fftSize, juce::dsp::WindowingFunction<float>::hann };
@@ -74,54 +74,47 @@ private:
     std::array<float, fftSize * 2> fftData {};
     int analyzerFifoIndex { 0 };
     bool nextFFTBlockReady { false };
-
-    std::array<float, smoothingBandCount> bandFrequencies {};
-    std::array<float, smoothingBandCount> bandQValues {};
-    std::array<float, smoothingBandCount> bandAttackMs {};
-    std::array<float, smoothingBandCount> bandReleaseMs {};
-    std::array<float, smoothingBandCount> bandEnvelopes {};
-    std::array<float, smoothingBandCount> bandRawReductionDb {};
-    std::array<float, smoothingBandCount> bandSmoothedReductionDb {};
-    std::array<float, smoothingBandCount> bandMaxReductionDb {};
-    std::array<float, smoothingBandCount> bandAttackCoeff {};
-    std::array<float, smoothingBandCount> bandReleaseCoeff {};
-
-    std::array<IIRFilter, smoothingBandCount> leftProbeFilters;
-    std::array<IIRFilter, smoothingBandCount> rightProbeFilters;
-    std::array<IIRFilter, smoothingBandCount> leftReductionFilters;
-    std::array<IIRFilter, smoothingBandCount> rightReductionFilters;
+    std::atomic<float> displayDepth { 0.0f };   // how hard the voice is being reshaped (for the meter)
 
     juce::AudioBuffer<float> dryBuffer;
-    juce::AudioBuffer<float> pitchUpBuffer;
-    juce::AudioBuffer<float> pitchDownBuffer;
     double currentSampleRate { 44100.0 };
-    float previousWetLeft { 0.0f };
-    float previousWetRight { 0.0f };
-    float previousInputLeft { 0.0f };
-    float previousInputRight { 0.0f };
-    float modulationPhase { 0.0f };
-    float pitchUpPhase { 0.0f };
-    float pitchDownPhase { 0.0f };
-    int pitchWriteIndex { 0 };
-    float pitchReadPos { 0.0f };
-    float pitchAASmoothLeft { 0.0f };
-    float pitchAASmoothRight { 0.0f };
+
+    // Pitch: two-grain delay-line shifter
     int pitchDelaySize { 0 };
     std::vector<float> pitchDelayLeft;
     std::vector<float> pitchDelayRight;
-    bool subOctavePolarityLeft { false };
-    bool subOctavePolarityRight { false };
-    float robotCarrierPhase { 0.0f };
-    float robotEnvelope { 0.0f };
-    float inputDcStateLeft { 0.0f };
-    float inputDcStateRight { 0.0f };
-    float inputPrevLeft { 0.0f };
-    float inputPrevRight { 0.0f };
-    float airSmoothLeft { 0.0f };
-    float airSmoothRight { 0.0f };
+    int pitchWriteIndex { 0 };
+    float pitchPhase { 0.0f };
 
-    std::array<IIRFilter, 4> formantFiltersLeft;
-    std::array<IIRFilter, 4> formantFiltersRight;
+    // Form: three formant peaks, coefficients updated in place (no allocation on the audio thread)
+    std::array<IIRFilter, 3> formantFiltersLeft;
+    std::array<IIRFilter, 3> formantFiltersRight;
+    float lastFormSigned { -100.0f };
+    float lastFormRange { -1.0f };
+
+    // Robot: metallic comb resonator
+    std::vector<float> combLeft;
+    std::vector<float> combRight;
+    int combWriteIndex { 0 };
+    float robotPhase { 0.0f };
+
+    // Per-channel filter states (each stage owns its own state - nothing feeds back from the output)
+    struct ChannelState
+    {
+        float morphLow = 0.0f, morphSmooth = 0.0f, morphPrevIn = 0.0f;
+        float textureLow = 0.0f;
+        float airLow = 0.0f, darkLow = 0.0f;
+        float dcIn = 0.0f, dcOut = 0.0f;
+    };
+    std::array<ChannelState, 2> chState {};
+    float modulationPhase { 0.0f };
+
+    // Smoothed controls (no zipper noise when knobs move)
+    juce::SmoothedValue<float> morphSmoothed, textureSmoothed, airSmoothed, formSmoothed, blendSmoothed, robotSmoothed;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> levelGainSmoothed;
+    float levelInPow { 0.0f }, levelWetPow { 0.0f }, inPowAccum { 0.0f }, wetPowAccum { 0.0f };
+    int levelCounter { 0 };
+    bool levelActive { false };
 
     std::array<std::atomic<float>, spectrumBins> inputSpectrum {};
     std::array<std::atomic<float>, spectrumBins> problemSpectrum {};
