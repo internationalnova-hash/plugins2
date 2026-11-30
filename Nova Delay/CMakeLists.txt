@@ -12,7 +12,7 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "" FORCE)
 endif()
 
-project(NovaDelay VERSION 1.0.0)
+project(NovaDelay VERSION 1.0.1)
 
 # JUCE setup using FetchContent
 include(FetchContent)
@@ -159,3 +159,20 @@ nova_license_enable(NovaDelay)
 # Windows: WebView2 (Edge) backend for the WebView UI (no-op on macOS)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/cmake/NovaWindows.cmake)
 nova_windows_webview2(NovaDelay)
+
+# ── Echo-tail check (offline, real vocal) ──
+juce_add_console_app(NovaDelayCheck
+    COMPANY_NAME "International Nova"
+    BUNDLE_ID "com.internationalnova.novadelay.check"
+    VERSION ${PROJECT_VERSION}
+)
+target_sources(NovaDelayCheck PRIVATE Tests/DelayCheck.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_include_directories(NovaDelayCheck PRIVATE Source)
+target_link_libraries(NovaDelayCheck PRIVATE
+    NovaDelay_WebUI
+    juce::juce_audio_basics juce::juce_audio_devices juce::juce_audio_formats juce::juce_audio_processors
+    juce::juce_audio_utils juce::juce_core juce::juce_data_structures juce::juce_dsp juce::juce_events
+    juce::juce_graphics juce::juce_gui_basics juce::juce_gui_extra juce::juce_recommended_config_flags)
+juce_generate_juce_header(NovaDelayCheck)
+target_compile_definitions(NovaDelayCheck PRIVATE JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JucePlugin_Name="NovaDelayCheck")
+nova_license_test_target(NovaDelayCheck)

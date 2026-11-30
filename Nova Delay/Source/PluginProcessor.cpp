@@ -396,8 +396,11 @@ float NovaDelayAudioProcessor::readDelaySample (int channel, float delaySamples)
 
 float NovaDelayAudioProcessor::applySaturation (float x, float amount) const noexcept
 {
+    // Unity gain for quiet signals, compression and harmonics for loud ones.
+    // (The old tanh(x*drive)/tanh(drive) boosted quiet echoes by up to 5x, which made
+    // every repeat louder than the last: endless or runaway feedback.)
     const auto drive = 1.0f + (amount * 5.0f);
-    const auto compressed = std::tanh (x * drive) / std::tanh (drive);
+    const auto compressed = std::tanh (x * drive) / drive;
     return juce::jmap (juce::jlimit (0.0f, 1.0f, amount), x, compressed);
 }
 
@@ -441,7 +444,11 @@ float NovaDelayAudioProcessor::processDelayPathSample (int channel, float sample
         }
 
         --state.lofiCounter;
-        y = juce::jmap (0.78f, y, state.lofiHold);
+        // Smooth the held steps like a real bucket-brigade chip's output filter, so the
+        // stair-step images don't recirculate and pile up into a metallic tone.
+        const float smoothHz = juce::jlimit (1500.0f, 9000.0f, static_cast<float> (currentSampleRate) / (2.2f * static_cast<float> (holdSamples)));
+        state.lofiSmooth += hzToOnePoleCoeff (smoothHz, static_cast<float> (currentSampleRate)) * (state.lofiHold - state.lofiSmooth);
+        y = juce::jmap (0.78f, y, state.lofiSmooth);
     }
 
     const float bodyComp = 1.0f / (1.0f + (std::abs (y) * (0.12f + (modeGrit * 0.45f))));
@@ -644,8 +651,8 @@ void NovaDelayAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         fbInL *= compGain;
         fbInR *= compGain;
 
-        fbInL = softClip (fbInL * 1.1f);
-        fbInR = softClip (fbInR * 1.1f);
+        fbInL = softClip (fbInL);   // no extra gain inside the loop: Feedback alone sets the decay
+        fbInR = softClip (fbInR);
 
         const float freezeInputScale = 1.0f - (0.98f * freezeMix);
         const float inToDelayL = inL * freezeInputScale;

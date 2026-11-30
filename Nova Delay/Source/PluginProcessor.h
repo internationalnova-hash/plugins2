@@ -63,6 +63,7 @@ private:
         float antiHarshLp { 0.0f };
         float antiHarshHpLp { 0.0f };
         float lofiHold { 0.0f };
+        float lofiSmooth { 0.0f };
         int lofiCounter { 0 };
         float timingSmear { 0.0f };
         float clockHold { 0.0f };
