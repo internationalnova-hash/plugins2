@@ -12,6 +12,8 @@ css = css.replace("body{display:grid;place-items:center;padding:28px}", "")
 css = css.replace("html,body{background:#17181b;", "html,body{background:#1b1c1f;overflow:hidden;")
 
 extra_css = """
+  *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
+  ::selection{background:transparent}
   /* plugin window: the 1580x? strip scales to fit the editor */
   #stage{position:absolute;left:0;top:0;transform-origin:0 0}
   .plugin{border-radius:0;box-shadow:none}

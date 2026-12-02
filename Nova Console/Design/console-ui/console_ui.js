@@ -102,7 +102,7 @@ function buildKnob (k) {
   const rot = d.querySelector(".rot");
   view(id, (v) => { rot.style.setProperty("--a", (START + SWEEP * norm(v)) + "deg"); val.textContent = fmt(k.dataset.f, v); });
   let y0 = 0, n0 = 0, down = false;
-  k.addEventListener("pointerdown", (e) => { down = true; y0 = e.clientY; n0 = norm(values[id]); k.setPointerCapture(e.pointerId); k.classList.add("turning"); dragging.add(id); setParam(id, values[id], "start"); });
+  k.addEventListener("pointerdown", (e) => { e.preventDefault(); window.getSelection && window.getSelection().removeAllRanges(); down = true; y0 = e.clientY; n0 = norm(values[id]); k.setPointerCapture(e.pointerId); k.classList.add("turning"); dragging.add(id); setParam(id, values[id], "start"); });
   k.addEventListener("pointermove", (e) => { if (!down) return; setParam(id, denorm(n0 + (y0 - e.clientY) / (e.shiftKey ? 800 : 200)), "move"); });
   const end = () => { if (!down) return; down = false; k.classList.remove("turning"); dragging.delete(id); setParam(id, values[id], "end"); };
   k.addEventListener("pointerup", end); k.addEventListener("pointercancel", end);
@@ -110,6 +110,9 @@ function buildKnob (k) {
   k.addEventListener("wheel", (e) => { e.preventDefault(); setParam(id, denorm(norm(values[id]) - Math.sign(e.deltaY) * (e.shiftKey ? 0.005 : 0.02))); }, { passive: false });
 }
 document.querySelectorAll(".k[data-p]").forEach(buildKnob);
+
+document.addEventListener("selectstart", (e) => e.preventDefault());
+document.addEventListener("dragstart", (e) => e.preventDefault());
 
 // ── lamps, rockers, choice rows ──
 document.querySelectorAll(".pb[data-p], .lampbtn[data-p]").forEach((b) => {
