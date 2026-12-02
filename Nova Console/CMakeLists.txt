@@ -62,6 +62,33 @@ juce_add_binary_data(NovaConsole_WebUI
         Source/ui/public/img/desk-knob-red.png
         Source/ui/public/img/black-knob.png
         Source/ui/public/img/vu-face.jpg
+        Source/ui/public/console/cap-black.png
+        Source/ui/public/console/cap-blue.png
+        Source/ui/public/console/cap-brown.png
+        Source/ui/public/console/cap-cream.png
+        Source/ui/public/console/cap-green.png
+        Source/ui/public/console/cap-grey.png
+        Source/ui/public/console/cap-orange.png
+        Source/ui/public/console/cap-purple.png
+        Source/ui/public/console/cap-red.png
+        Source/ui/public/console/strip-faceplate.jpg
+        Source/ui/public/console/lamp-off.png
+        Source/ui/public/console/lamp-on.png
+        Source/ui/public/console/rim-black.png
+        Source/ui/public/console/rim-blue.png
+        Source/ui/public/console/rim-brown.png
+        Source/ui/public/console/rim-cream.png
+        Source/ui/public/console/rim-green.png
+        Source/ui/public/console/rim-grey.png
+        Source/ui/public/console/rim-orange.png
+        Source/ui/public/console/rim-purple.png
+        Source/ui/public/console/rim-red.png
+        Source/ui/public/console/rocker-off.png
+        Source/ui/public/console/rocker-on.png
+        Source/ui/public/console/vu-face.png
+        Source/ui/public/console/vu-glass.png
+        Source/ui/public/console/vu-glow.png
+        Source/ui/public/console/vu-housing.png
 )
 
 juce_add_plugin(${PLUGIN_TARGET}
@@ -140,3 +167,16 @@ nova_license_enable(NovaConsole)
 # Windows: WebView2 (Edge) backend for the WebView UI (no-op on macOS)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/cmake/NovaWindows.cmake)
 nova_windows_webview2(NovaConsole)
+
+# UI bridge test: real editor + web page, drives controls, checks the engine's parameters
+juce_add_console_app(NovaConsoleUIBridgeTest PRODUCT_NAME "NovaConsoleUIBridgeTest")
+target_sources(NovaConsoleUIBridgeTest PRIVATE Tests/UIBridgeTest.cpp)
+target_compile_features(NovaConsoleUIBridgeTest PRIVATE cxx_std_17)
+target_compile_definitions(NovaConsoleUIBridgeTest PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0)
+target_link_libraries(NovaConsoleUIBridgeTest PRIVATE NovaConsole juce::juce_recommended_config_flags)
+# use the plugin's compiled JUCE (no second copy): borrow its include paths and module settings
+target_include_directories(NovaConsoleUIBridgeTest PRIVATE "${juce_SOURCE_DIR}/modules" $<TARGET_PROPERTY:NovaConsole,INCLUDE_DIRECTORIES> ${CMAKE_CURRENT_SOURCE_DIR}/../_shared/NovaLicense)
+target_compile_definitions(NovaConsoleUIBridgeTest PRIVATE $<TARGET_PROPERTY:NovaConsole,COMPILE_DEFINITIONS>)
+if(APPLE)
+  target_link_libraries(NovaConsoleUIBridgeTest PRIVATE "-framework Cocoa" "-framework WebKit" "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreMIDI" "-framework Accelerate" "-framework IOKit" "-framework QuartzCore" "-framework Security" "-framework CoreAudioKit" "-framework AudioUnit" "-framework Metal" "-framework UniformTypeIdentifiers")
+endif()

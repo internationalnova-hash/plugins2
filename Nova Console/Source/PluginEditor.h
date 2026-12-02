@@ -73,6 +73,14 @@ private:
     juce::WebSliderRelay mixAssistRelay { "mix_assist" };
     juce::WebSliderRelay sidechainModeRelay { "sidechain_mode" };
 
+    // EQ band gain / frequency / Q (these were never connected to the UI before)
+    static constexpr const char* eqBandIds[15] { "eq_low", "eq_low_freq", "eq_low_q", "eq_low_mid", "eq_low_mid_freq", "eq_low_mid_q", "eq_high_mid", "eq_high_mid_freq", "eq_high_mid_q", "eq_high", "eq_high_freq", "eq_high_q", "eq_air", "eq_air_freq", "eq_air_q" };
+    std::vector<std::unique_ptr<juce::WebSliderRelay>> eqBandRelays = [] {
+        std::vector<std::unique_ptr<juce::WebSliderRelay>> v;
+        for (auto* id : eqBandIds) v.push_back (std::make_unique<juce::WebSliderRelay> (id));
+        return v; }();
+    std::vector<std::unique_ptr<juce::WebSliderParameterAttachment>> eqBandAttachments;
+
     // Attachments for relays (use JUCE WebSliderParameterAttachment)
     std::unique_ptr<juce::WebSliderParameterAttachment> modeAttachment, qualityAttachment, oversamplingAttachment;
     std::unique_ptr<juce::WebSliderParameterAttachment> inputAttachment, outputAttachment;

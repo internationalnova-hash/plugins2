@@ -62,11 +62,14 @@ NovaConsoleAudioProcessorEditor::NovaConsoleAudioProcessorEditor (NovaConsoleAud
     focusModeAttachment = std::make_unique<juce::WebSliderParameterAttachment> (*processorRef.apvts.getParameter ("focus_mode"), focusModeRelay, nullptr);
     mixAssistAttachment = std::make_unique<juce::WebSliderParameterAttachment> (*processorRef.apvts.getParameter ("mix_assist"), mixAssistRelay, nullptr);
     sidechainModeAttachment = std::make_unique<juce::WebSliderParameterAttachment> (*processorRef.apvts.getParameter ("sidechain_mode"), sidechainModeRelay, nullptr);
+    for (size_t i = 0; i < eqBandRelays.size(); ++i)
+        eqBandAttachments.push_back (std::make_unique<juce::WebSliderParameterAttachment> (*processorRef.apvts.getParameter (eqBandIds[i]), *eqBandRelays[i], nullptr));
 
+    // Compact British console channel (design 1120 x 680), scales with the window
     setResizable (true, true);
-    setResizeLimits (650, 430, 1560, 1050);
-    // Keep UI scale unchanged; expand editor container so FL Studio/WebView bottom insets do not clip the footer strip.
-    setSize (1080, 752);
+    setResizeLimits (784, 476, 1680, 1020);
+    if (auto* c = getConstrainer()) c->setFixedAspectRatio (1120.0 / 680.0);
+    setSize (1120, 680);
 
     addAndMakeVisible (*webView);
 
@@ -84,6 +87,10 @@ NovaConsoleAudioProcessorEditor::NovaConsoleAudioProcessorEditor (NovaConsoleAud
 NovaConsoleAudioProcessorEditor::~NovaConsoleAudioProcessorEditor()
 {
     stopTimer();
+    // The web view notifies its parameter relays as it closes, and the relays are members
+    // declared after it (so destroyed before it): close the web view first while they exist.
+    removeChildComponent (webView.get());
+    webView.reset();
 }
 
 void NovaConsoleAudioProcessorEditor::paint (juce::Graphics& g)
@@ -175,6 +182,8 @@ juce::WebBrowserComponent::Options NovaConsoleAudioProcessorEditor::createWebOpt
                      .withOptionsFrom (editor.focusModeRelay)
                      .withOptionsFrom (editor.mixAssistRelay)
                      .withOptionsFrom (editor.sidechainModeRelay);
+    for (auto& r : editor.eqBandRelays)
+        options = options.withOptionsFrom (*r);
 
     return options;
 }
@@ -198,6 +207,20 @@ std::optional<juce::WebBrowserComponent::Resource> NovaConsoleAudioProcessorEdit
         return makeResource (nova_console::index_html,
                              nova_console::index_htmlSize,
                              "text/html");
+
+    // console/<file>: the strip's knob, lamp, switch and VU images
+    if (lowerUrl.contains ("/console/"))
+    {
+        const auto file = url.fromLastOccurrenceOf ("/", false, false).upToFirstOccurrenceOf ("?", false, false);
+        for (int i = 0; i < nova_console::namedResourceListSize; ++i)
+            if (juce::String (nova_console::originalFilenames[i]) == file)
+            {
+                int size = 0;
+                if (auto* data = nova_console::getNamedResource (nova_console::namedResourceList[i], size))
+                    return makeResource (data, size, file.endsWithIgnoreCase (".jpg") ? "image/jpeg" : "image/png");
+            }
+        return std::nullopt;
+    }
 
     if (lowerUrl.contains ("faceplate.jpg"))
         return makeResource (nova_console::faceplate_jpg, nova_console::faceplate_jpgSize, "image/jpeg");
