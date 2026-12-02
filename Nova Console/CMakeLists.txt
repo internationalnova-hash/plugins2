@@ -10,7 +10,7 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "" FORCE)
 endif()
 
-project(NovaConsole VERSION 1.0.0)
+project(NovaConsole VERSION 1.1.0)
 
 include(FetchContent)
 FetchContent_Declare(
