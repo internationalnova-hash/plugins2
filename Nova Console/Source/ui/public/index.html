@@ -171,6 +171,9 @@
   .vlist button.on::before{background-image:url(console/lamp-on.png)}
   .vlist button.on{color:#f4d59a;text-shadow:0 0 6px rgba(255,170,60,.45);background:none!important;box-shadow:none!important}
   .row2{display:flex;justify-content:space-around;align-items:flex-start}
+  .inrow{margin-top:10px}
+  .ledm.slim{padding:3px}
+  .ledm.slim b{width:8px;height:6px}
   .eqrow{display:grid;grid-template-columns:54px 1fr 1fr 1fr 62px;align-items:center;justify-items:center;padding:2px 0 4px;border-bottom:1px solid rgba(255,255,255,.07)}
   .eqrow:last-child{border-bottom:0}
   .eqrow .bn{justify-self:start;font-size:11px;font-weight:900;letter-spacing:.22em;color:var(--bc);border-left:3px solid var(--bc);padding-left:7px;text-shadow:0 1px 0 rgba(0,0,0,.5)}
@@ -179,7 +182,7 @@
   .seg.v{flex-direction:column;gap:5px}
   .k .lab{margin-top:7px}
   .k{margin-bottom:4px}
-  .vu{margin:0 auto;width:176px!important;height:106px!important}
+  .vu{margin:0 auto;width:168px!important;height:101px!important}
 </style>
 </head>
 <body>
@@ -203,8 +206,8 @@
         <div class="modes vlist" data-p="console_mode"><button data-v="0">CLEAN</button><button data-v="1">BRITISH</button><button data-v="2">TUBE / TAPE</button><button data-v="3">GOLD</button><button data-v="4">MODERN</button></div>
       </div>
       <div class="blk"><div class="title">INPUT</div>
-        <div class="row2" style="align-items:center"><div class="k md" data-p="input" data-c="grey" data-min="-18" data-max="18" data-f="db" data-marks="-18,0,18"><span class="lab">INPUT</span></div>
-          <div style="display:flex;gap:3px"><div class="ledm" data-n="10" id="inL"></div><div class="ledm" data-n="10" id="inR"></div></div></div>
+        <div class="row2 inrow" style="align-items:center;justify-content:space-between;padding:0 2px 0 14px"><div class="k md" data-p="input" data-c="grey" data-min="-18" data-max="18" data-f="db" data-marks="-18,0,18"><span class="lab">INPUT</span></div>
+          <div style="display:flex;gap:2px"><div class="ledm slim" data-n="9" id="inL"></div><div class="ledm slim" data-n="9" id="inR"></div></div></div>
       </div>
       <div class="blk"><div class="title"><span class="pb lamp red" data-p="preamp_on"><i></i></span>PRE</div>
         <div class="row2"><div class="k sm" data-p="drive" data-c="red" data-min="0" data-max="100" data-f="pct" data-marks="0,10"><span class="lab">DRIVE</span></div><div class="k sm" data-p="color" data-c="orange" data-min="0" data-max="100" data-f="pct" data-marks="0,10"><span class="lab">COLOR</span></div></div>
@@ -266,7 +269,7 @@
         <div class="vu"><img class="vf" src="console/vu-face.png"><svg viewBox="0 0 180 96" id="vu"></svg><img class="vg" src="console/vu-glass.png"><img class="vl" src="console/vu-glow.png"><img class="vh" src="console/vu-housing.png"></div>
         <div class="row2" style="align-items:center;margin-top:6px"><div class="k md" data-p="output" data-c="grey" data-min="-18" data-max="18" data-f="db" data-marks="-18,0,18"><span class="lab">OUTPUT</span></div>
           <div style="display:flex;gap:3px"><div class="ledm" data-n="8" id="oL"></div><div class="ledm" data-n="8" id="oR"></div></div></div>
-        <div class="row2" style="align-items:center;margin-top:16px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)"><div class="pb rock" data-p="smart_gain"><i></i><span>SMART GAIN</span></div><div class="k sm" data-p="mix_assist" data-c="grey" data-min="0" data-max="100" data-f="pct" data-marks="0,100"><span class="lab">ASSIST</span></div></div>
+        <div class="row2" style="align-items:center;margin-top:24px;padding-top:22px;border-top:1px solid rgba(255,255,255,.08)"><div class="pb rock" data-p="smart_gain"><i></i><span>SMART GAIN</span></div><div class="k sm" data-p="mix_assist" data-c="grey" data-min="0" data-max="100" data-f="pct" data-marks="0,100"><span class="lab">ASSIST</span></div></div>
       </div>
       <div class="blk"><div class="title"><span class="pb lamp" data-p="analog_on"><i></i></span>ANALOG</div>
         <div class="grid" style="grid-template-columns:1fr 1fr 1fr">

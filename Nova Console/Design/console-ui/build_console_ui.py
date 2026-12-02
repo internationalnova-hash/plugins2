@@ -81,6 +81,9 @@ block_css = """
   .vlist button.on::before{background-image:url(console/lamp-on.png)}
   .vlist button.on{color:#f4d59a;text-shadow:0 0 6px rgba(255,170,60,.45);background:none!important;box-shadow:none!important}
   .row2{display:flex;justify-content:space-around;align-items:flex-start}
+  .inrow{margin-top:10px}
+  .ledm.slim{padding:3px}
+  .ledm.slim b{width:8px;height:6px}
   .eqrow{display:grid;grid-template-columns:54px 1fr 1fr 1fr 62px;align-items:center;justify-items:center;padding:2px 0 4px;border-bottom:1px solid rgba(255,255,255,.07)}
   .eqrow:last-child{border-bottom:0}
   .eqrow .bn{justify-self:start;font-size:11px;font-weight:900;letter-spacing:.22em;color:var(--bc);border-left:3px solid var(--bc);padding-left:7px;text-shadow:0 1px 0 rgba(0,0,0,.5)}
@@ -89,7 +92,7 @@ block_css = """
   .seg.v{flex-direction:column;gap:5px}
   .k .lab{margin-top:7px}
   .k{margin-bottom:4px}
-  .vu{margin:0 auto;width:176px!important;height:106px!important}
+  .vu{margin:0 auto;width:168px!important;height:101px!important}
 """
 extra_css += block_css
 
@@ -120,8 +123,8 @@ body = f"""
         <div class="modes vlist" data-p="console_mode"><button data-v="0">CLEAN</button><button data-v="1">BRITISH</button><button data-v="2">TUBE / TAPE</button><button data-v="3">GOLD</button><button data-v="4">MODERN</button></div>
       </div>
       <div class="blk"><div class="title">INPUT</div>
-        <div class="row2" style="align-items:center">{knob("input", "grey", "md", -18, 18, "db", "-18,0,18", "INPUT")}
-          <div style="display:flex;gap:3px"><div class="ledm" data-n="10" id="inL"></div><div class="ledm" data-n="10" id="inR"></div></div></div>
+        <div class="row2 inrow" style="align-items:center;justify-content:space-between;padding:0 2px 0 14px">{knob("input", "grey", "md", -18, 18, "db", "-18,0,18", "INPUT")}
+          <div style="display:flex;gap:2px"><div class="ledm slim" data-n="9" id="inL"></div><div class="ledm slim" data-n="9" id="inR"></div></div></div>
       </div>
       <div class="blk"><div class="title">{lamp("preamp_on", " red")}PRE</div>
         <div class="row2">{knob("drive", "red", "sm", 0, 100, "pct", "0,10", "DRIVE")}{knob("color", "orange", "sm", 0, 100, "pct", "0,10", "COLOR")}</div>
@@ -183,7 +186,7 @@ body = f"""
         <div class="vu"><img class="vf" src="console/vu-face.png"><svg viewBox="0 0 180 96" id="vu"></svg><img class="vg" src="console/vu-glass.png"><img class="vl" src="console/vu-glow.png"><img class="vh" src="console/vu-housing.png"></div>
         <div class="row2" style="align-items:center;margin-top:6px">{knob("output", "grey", "md", -18, 18, "db", "-18,0,18", "OUTPUT")}
           <div style="display:flex;gap:3px"><div class="ledm" data-n="8" id="oL"></div><div class="ledm" data-n="8" id="oR"></div></div></div>
-        <div class="row2" style="align-items:center;margin-top:16px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)">{rocker("smart_gain", "SMART GAIN")}{knob("mix_assist", "grey", "sm", 0, 100, "pct", "0,100", "ASSIST")}</div>
+        <div class="row2" style="align-items:center;margin-top:24px;padding-top:22px;border-top:1px solid rgba(255,255,255,.08)">{rocker("smart_gain", "SMART GAIN")}{knob("mix_assist", "grey", "sm", 0, 100, "pct", "0,100", "ASSIST")}</div>
       </div>
       <div class="blk"><div class="title">{lamp("analog_on")}ANALOG</div>
         <div class="grid" style="grid-template-columns:1fr 1fr 1fr">
