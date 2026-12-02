@@ -631,25 +631,42 @@ void NovaConsoleDSP::processFilters (juce::AudioBuffer<float>& buffer) noexcept
     const int hpfStages = params.hpfSlope == 0 ? 1 : (params.hpfSlope == 1 ? 2 : 4);
     const int lpfStages = params.lpfSlope == 0 ? 1 : (params.lpfSlope == 1 ? 2 : 4);
     const int channels  = juce::jmin (2, buffer.getNumChannels());
+    const int n         = buffer.getNumSamples();
+
+    // End stops: HPF at its lowest (20 Hz) and LPF at its highest (20 kHz) take the filter
+    // out of circuit instead of leaving a 20 kHz roll-off on every session by default.
+    const float hpfTarget = params.hpfHz <= 20.5f    ? 1.0f : 0.0f;
+    const float lpfTarget = params.lpfHz >= 19950.0f ? 1.0f : 0.0f;
+    const float step      = (float) (1.0 / (0.02 * juce::jmax (1.0, currentSampleRate)));
+    const float hpfStart = hpfOutMix, lpfStart = lpfOutMix;
+    float hpfMix = hpfStart, lpfMix = lpfStart;
 
     for (int ch = 0; ch < channels; ++ch)
     {
         auto* data = buffer.getWritePointer (ch);
-        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        hpfMix = hpfStart; lpfMix = lpfStart;
+        for (int i = 0; i < n; ++i)
         {
-            float s = data[i];
-            s = hpf[ch].processSample (0, s);
+            hpfMix += juce::jlimit (-step, step, hpfTarget - hpfMix);
+            lpfMix += juce::jlimit (-step, step, lpfTarget - lpfMix);
+
+            const float dry = data[i];
+            float s = hpf[ch].processSample (0, dry);   // filters keep running so turning back in is seamless
             if (hpfStages >= 2) s = hpfStage2[ch].processSample (0, s);
             if (hpfStages >= 3) s = hpfStage3[ch].processSample (0, s);
             if (hpfStages >= 4) s = hpfStage4[ch].processSample (0, s);
+            s = s + (dry - s) * hpfMix;
 
-            s = lpf[ch].processSample (0, s);
+            const float mid = s;
+            s = lpf[ch].processSample (0, mid);
             if (lpfStages >= 2) s = lpfStage2[ch].processSample (0, s);
             if (lpfStages >= 3) s = lpfStage3[ch].processSample (0, s);
             if (lpfStages >= 4) s = lpfStage4[ch].processSample (0, s);
+            s = s + (mid - s) * lpfMix;
             data[i] = s;
         }
     }
+    hpfOutMix = hpfMix; lpfOutMix = lpfMix;
 }
 
 void NovaConsoleDSP::processEq (juce::AudioBuffer<float>& buffer,

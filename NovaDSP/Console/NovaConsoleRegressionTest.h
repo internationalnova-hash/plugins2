@@ -301,8 +301,10 @@ public:
         }
 
         // ── Lifecycle ─────────────────────────────────────────────────────────
+        double refSampleRate = 44100.0;
         void prepare (double sampleRate, int samplesPerBlock, const NovaConsoleParameters& init)
         {
+            refSampleRate = sampleRate; refHpfOutMix = 1.0f; refLpfOutMix = 1.0f;
             currentSampleRate = juce::jmax (1.0, sampleRate);
             juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32)samplesPerBlock, 1 };
 
@@ -590,28 +592,45 @@ public:
             lastLowMode=loMd; lastHighMode=hiMd; lastAirMode=airMd;
         }
 
+        // 2026-12-02 intentional change, mirrored from NovaConsoleDSP::processFilters: the HPF
+        // at its lowest (20 Hz) and the LPF at its highest (20 kHz) are out of circuit (a ~20 ms
+        // crossfade), instead of the original's 20 kHz roll-off on every default session.
+        float refHpfOutMix = 1.0f, refLpfOutMix = 1.0f;
         void processFilters (juce::AudioBuffer<float>& buf, const NovaConsoleParameters& p)
         {
             const int hpfStages = p.hpfSlope == 0 ? 1 : (p.hpfSlope == 1 ? 2 : 4);
             const int lpfStages = p.lpfSlope == 0 ? 1 : (p.lpfSlope == 1 ? 2 : 4);
             const int channels  = juce::jmin (2, buf.getNumChannels());
+            const int n         = buf.getNumSamples();
+            const float hpfTarget = p.hpfHz <= 20.5f    ? 1.0f : 0.0f;
+            const float lpfTarget = p.lpfHz >= 19950.0f ? 1.0f : 0.0f;
+            const float step      = (float) (1.0 / (0.02 * juce::jmax (1.0, refSampleRate)));
+            const float hpfStart = refHpfOutMix, lpfStart = refLpfOutMix;
+            float hpfMix = hpfStart, lpfMix = lpfStart;
             for (int ch = 0; ch < channels; ++ch)
             {
                 auto* data = buf.getWritePointer (ch);
-                for (int i = 0; i < buf.getNumSamples(); ++i)
+                hpfMix = hpfStart; lpfMix = lpfStart;
+                for (int i = 0; i < n; ++i)
                 {
-                    float s = data[i];
-                    s = hpf[ch].processSample (0, s);
+                    hpfMix += juce::jlimit (-step, step, hpfTarget - hpfMix);
+                    lpfMix += juce::jlimit (-step, step, lpfTarget - lpfMix);
+                    const float dry = data[i];
+                    float s = hpf[ch].processSample (0, dry);
                     if (hpfStages >= 2) s = hpfStage2[ch].processSample (0, s);
                     if (hpfStages >= 3) s = hpfStage3[ch].processSample (0, s);
                     if (hpfStages >= 4) s = hpfStage4[ch].processSample (0, s);
-                    s = lpf[ch].processSample (0, s);
+                    s = s + (dry - s) * hpfMix;
+                    const float mid = s;
+                    s = lpf[ch].processSample (0, mid);
                     if (lpfStages >= 2) s = lpfStage2[ch].processSample (0, s);
                     if (lpfStages >= 3) s = lpfStage3[ch].processSample (0, s);
                     if (lpfStages >= 4) s = lpfStage4[ch].processSample (0, s);
+                    s = s + (mid - s) * lpfMix;
                     data[i] = s;
                 }
             }
+            refHpfOutMix = hpfMix; refLpfOutMix = lpfMix;
         }
 
         void processEq (juce::AudioBuffer<float>& buf, const ModeProfile& profile)

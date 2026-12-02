@@ -180,3 +180,14 @@ target_compile_definitions(NovaConsoleUIBridgeTest PRIVATE $<TARGET_PROPERTY:Nov
 if(APPLE)
   target_link_libraries(NovaConsoleUIBridgeTest PRIVATE "-framework Cocoa" "-framework WebKit" "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreMIDI" "-framework Accelerate" "-framework IOKit" "-framework QuartzCore" "-framework Security" "-framework CoreAudioKit" "-framework AudioUnit" "-framework Metal" "-framework UniformTypeIdentifiers")
 endif()
+
+# EQ audio test: tones through the real processor, measures each band, the shape switches and filters
+juce_add_console_app(NovaConsoleEQAudioTest PRODUCT_NAME "NovaConsoleEQAudioTest")
+target_sources(NovaConsoleEQAudioTest PRIVATE Tests/EQAudioTest.cpp)
+target_compile_features(NovaConsoleEQAudioTest PRIVATE cxx_std_17)
+target_compile_definitions(NovaConsoleEQAudioTest PRIVATE JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 $<TARGET_PROPERTY:NovaConsole,COMPILE_DEFINITIONS>)
+target_link_libraries(NovaConsoleEQAudioTest PRIVATE NovaConsole juce::juce_recommended_config_flags)
+target_include_directories(NovaConsoleEQAudioTest PRIVATE "${juce_SOURCE_DIR}/modules" $<TARGET_PROPERTY:NovaConsole,INCLUDE_DIRECTORIES> ${CMAKE_CURRENT_SOURCE_DIR}/../_shared/NovaLicense)
+if(APPLE)
+  target_link_libraries(NovaConsoleEQAudioTest PRIVATE "-framework Cocoa" "-framework WebKit" "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreMIDI" "-framework Accelerate" "-framework IOKit" "-framework QuartzCore" "-framework Security" "-framework CoreAudioKit" "-framework AudioUnit" "-framework Metal" "-framework UniformTypeIdentifiers")
+endif()

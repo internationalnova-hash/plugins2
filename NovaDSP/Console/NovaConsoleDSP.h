@@ -265,6 +265,9 @@ private:
     float smartGainPostRmsEnv = 0.0f;
 
     double currentSampleRate = 44100.0;
+    // HPF fully down / LPF fully up = out of circuit (like a console's filter end stops).
+    // 0 = filter in, 1 = bypassed; ramped over ~20 ms so reaching the stop never clicks.
+    float hpfOutMix = 1.0f, lpfOutMix = 1.0f;
     NovaConsoleParameters params;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NovaConsoleDSP)
