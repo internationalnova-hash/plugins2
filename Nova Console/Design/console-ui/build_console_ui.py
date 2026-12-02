@@ -184,9 +184,9 @@ body = f"""
     <div class="col">
       <div class="blk"><div class="title">OUTPUT</div>
         <div class="vu"><img class="vf" src="console/vu-face.png"><svg viewBox="0 0 180 96" id="vu"></svg><img class="vg" src="console/vu-glass.png"><img class="vl" src="console/vu-glow.png"><img class="vh" src="console/vu-housing.png"></div>
-        <div class="row2" style="align-items:center;margin-top:6px">{knob("output", "grey", "md", -18, 18, "db", "-18,0,18", "OUTPUT")}
+        <div class="row2" style="align-items:center;margin-top:22px">{knob("output", "grey", "md", -18, 18, "db", "-18,0,18", "OUTPUT")}
           <div style="display:flex;gap:3px"><div class="ledm" data-n="8" id="oL"></div><div class="ledm" data-n="8" id="oR"></div></div></div>
-        <div class="row2" style="align-items:center;margin-top:24px;padding-top:22px;border-top:1px solid rgba(255,255,255,.08)">{rocker("smart_gain", "SMART GAIN")}{knob("mix_assist", "grey", "sm", 0, 100, "pct", "0,100", "ASSIST")}</div>
+        <div class="row2" style="align-items:center;margin-top:8px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)">{rocker("smart_gain", "SMART GAIN")}{knob("mix_assist", "grey", "sm", 0, 100, "pct", "0,100", "ASSIST")}</div>
       </div>
       <div class="blk"><div class="title">{lamp("analog_on")}ANALOG</div>
         <div class="grid" style="grid-template-columns:1fr 1fr 1fr">
