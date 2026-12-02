@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nova Flip · mockup</title>
+<style>
+  :root{--bg:#0e0f14;--panel:#14151c;--panel2:#191b24;--line:#262935;--text:#e9eaf2;--soft:#a7abbb;--dim:#6c7083;
+        --accent:#9650ff;--accent2:#b98cff;--teal:#3fd1b5;--bass:#ff6b6b;--gold:#ffb547;--pink:#ff6fb5}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#07080b;color:var(--text);font-family:-apple-system,"SF Pro Text","Inter","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;display:grid;place-items:center;min-height:100vh;padding:24px;user-select:none}
+  .note{color:#7d8293;font-size:12px;margin-bottom:12px;text-align:center}
+  .plugin{width:1180px;height:760px;background:var(--bg);border:1px solid #20222c;border-radius:14px;overflow:hidden;display:grid;grid-template-rows:64px 1fr;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .top{display:flex;align-items:center;gap:16px;padding:0 20px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#12131a,#0e0f14)}
+  .brand{font-weight:800;letter-spacing:.32em;font-size:17px}.brand b{color:var(--accent2)}
+  .tabs{display:flex;gap:4px;background:#12131a;border:1px solid var(--line);border-radius:12px;padding:4px}
+  .tab{padding:8px 16px;border-radius:9px;font-weight:700;font-size:13.5px;color:var(--soft);cursor:pointer;display:flex;align-items:center;gap:8px}
+  .tab.on{background:linear-gradient(180deg,#3a2470,#2a1a52);color:#fff;box-shadow:inset 0 0 0 1px #5a3aa0}
+  .tab .dot{width:7px;height:7px;border-radius:50%}
+  .spacer{flex:1}
+  .pill{border:1px solid var(--line);border-radius:9px;padding:7px 12px;font-size:12.5px;color:var(--soft);background:#12131a}
+  .pill b{color:#fff}
+  .body{display:grid;grid-template-columns:300px 1fr;min-height:0}
+  .side{border-right:1px solid var(--line);padding:16px 18px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+  .h{font-size:10.5px;letter-spacing:.2em;color:var(--dim);font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between}
+  .h em{font-style:normal;letter-spacing:0;color:var(--soft);font-weight:500}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--line);background:#14161e;border-radius:8px;padding:6px 10px;font-size:12.5px;color:var(--soft);cursor:pointer}
+  .chip.on{background:#2a1a52;border-color:#6a46bd;color:#fff}
+  .chip.t.on{background:#123a33;border-color:#2b8f7c}
+  .slider{display:grid;grid-template-columns:96px 1fr 38px;align-items:center;gap:8px;font-size:12.5px;color:var(--soft);margin:4px 0}
+  .slider .bar{height:4px;border-radius:2px;background:#262935;position:relative}
+  .slider .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:linear-gradient(90deg,#7a3cf0,#b98cff)}
+  .slider .bar b{position:absolute;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+  .slider span:last-child{text-align:right;color:#fff}
+  .tog{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--text);margin:5px 0}
+  .tog i{width:36px;height:20px;border-radius:10px;background:#2b2e3a;position:relative}
+  .tog i::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff}
+  .tog i.on{background:var(--accent)} .tog i.on::after{left:19px}
+  .main{display:grid;grid-template-rows:150px auto 1fr 62px;gap:12px;padding:16px;min-height:0}
+  .sample{position:relative;border:1px dashed #3a3e52;border-radius:12px;background:#0b0c11;overflow:hidden}
+  .sample svg{position:absolute;inset:0;width:100%;height:100%}
+  .sample .lbl{position:absolute;left:14px;top:10px;font-size:10.5px;letter-spacing:.2em;color:var(--dim);font-weight:700}
+  .sample .lbl em{font-style:normal;color:var(--teal);letter-spacing:0;font-weight:600;margin-left:8px}
+  .sample .acts{position:absolute;right:12px;top:8px;display:flex;gap:6px}
+  .btn{border:1px solid var(--line);background:#161822;border-radius:9px;padding:7px 12px;font-size:12.5px;color:var(--text);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+  .btn.go{background:linear-gradient(180deg,#8a4dff,#6a2ff0);border-color:transparent;color:#fff;box-shadow:0 6px 18px rgba(130,70,255,.35)}
+  .btn.t{background:linear-gradient(180deg,#2bbfa3,#1b9480);border-color:transparent;color:#03150f}
+  .parts{display:flex;gap:10px;align-items:stretch}
+  .part{flex:1;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 12px;display:flex;flex-direction:column;gap:6px;cursor:pointer}
+  .part.on{border-color:#6a46bd;box-shadow:inset 0 0 0 1px #6a46bd}
+  .part .pt{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700}
+  .part .pt i{width:9px;height:9px;border-radius:3px;display:inline-block;margin-right:7px}
+  .part .vars{display:flex;gap:4px}
+  .part .vars span{font-size:10.5px;padding:2px 7px;border-radius:5px;border:1px solid var(--line);color:var(--soft)}
+  .part .vars span.on{background:#2a1a52;border-color:#6a46bd;color:#fff}
+  .part .drag{font-size:11.5px;color:var(--soft);border:1px dashed #3a3e52;border-radius:8px;padding:5px 8px;text-align:center}
+  .roll{position:relative;border:1px solid var(--line);border-radius:12px;background:#0b0c11;overflow:hidden}
+  .roll svg{position:absolute;inset:0;width:100%;height:100%}
+  .legend{position:absolute;right:12px;top:8px;display:flex;gap:12px;font-size:11.5px;color:var(--soft)}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+  .bottom{display:flex;align-items:center;gap:10px}
+  .dragall{margin-left:auto;display:flex;align-items:center;gap:10px;border:1px dashed #8a6ad0;border-radius:12px;padding:8px 14px;background:rgba(150,80,255,.08);cursor:grab}
+  .dragall b{font-size:13px;color:#fff}.dragall small{display:block;font-size:11px;color:var(--soft)}
+  .mixer{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--soft)}
+  .mixer .bar{width:110px;height:4px;border-radius:2px;background:#262935;position:relative}
+  .mixer .bar i{position:absolute;left:0;top:0;bottom:0;width:60%;border-radius:2px;background:var(--teal)}
+</style>
+</head>
+<body>
+<div>
+<div class="note">Mockup · <b style="color:#d7dade">Nova Flip</b> (working name) — drop a sample, get its MIDI, then write parts that fit it. Static layout for review.</div>
+<div class="plugin">
+  <div class="top">
+    <div class="brand">NOVA <b>FLIP</b></div>
+    <div class="tabs">
+      <div class="tab"><span class="dot" style="background:var(--teal)"></span>Sample → MIDI</div>
+      <div class="tab on"><span class="dot" style="background:var(--accent2)"></span>Write parts</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="pill">Tempo <b>94 BPM</b> · from the sample</div>
+    <div class="pill">Key <b>A minor</b> · heard in the sample</div>
+    <div class="pill">Length <b>4 bars</b></div>
+  </div>
+  <div class="body">
+    <div class="side">
+      <div>
+        <div class="h">READ THE SAMPLE AS <em>what to pull out</em></div>
+        <div class="chips"><span class="chip t on">Everything (chords + melody)</span><span class="chip t">Top melody</span><span class="chip t">Bass notes</span><span class="chip t">Chords only</span></div>
+      </div>
+      <div>
+        <div class="h">CLEAN UP <em>exact ↔ tidy</em></div>
+        <div class="slider"><span>Sensitivity</span><div class="bar"><i style="width:55%"></i><b style="left:55%"></b></div><span>55%</span></div>
+        <div class="slider"><span>Min note</span><div class="bar"><i style="width:30%"></i><b style="left:30%"></b></div><span>1/32</span></div>
+        <div class="slider"><span>Quantize</span><div class="bar"><i style="width:65%"></i><b style="left:65%"></b></div><span>65%</span></div>
+        <div class="tog">Snap to the key <i class="on"></i></div>
+      </div>
+      <div>
+        <div class="h">WRITE <em>parts that fit the sample</em></div>
+        <div class="chips"><span class="chip on">Counter-melody</span><span class="chip on">Bassline</span><span class="chip">808</span><span class="chip">Chords under it</span><span class="chip">Harmony (3rds/6ths)</span><span class="chip">Arp</span></div>
+      </div>
+      <div>
+        <div class="h">GENRE</div>
+        <div class="chips"><span class="chip">Trap</span><span class="chip">Drill</span><span class="chip">R&amp;B</span><span class="chip on">Latin Urban</span><span class="chip">Reggaeton</span><span class="chip">Afrobeats</span><span class="chip">Pop</span><span class="chip">Lo-fi</span></div>
+      </div>
+      <div>
+        <div class="h">FEEL</div>
+        <div class="slider"><span>Busy</span><div class="bar"><i style="width:45%"></i><b style="left:45%"></b></div><span>45%</span></div>
+        <div class="tog">Answer the sample (call &amp; response) <i class="on"></i></div>
+        <div class="tog">Stay out of the sample's range <i class="on"></i></div>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="sample">
+        <div class="lbl">YOUR SAMPLE <em>keys loop.wav · 4 bars · 23 notes found</em></div>
+        <div class="acts"><span class="btn">▶ Sample</span><span class="btn">Replace…</span><span class="btn">✕ Erase</span></div>
+        <svg id="wave" viewBox="0 0 1000 150" preserveAspectRatio="none"></svg>
+      </div>
+
+      <div class="parts">
+        <div class="part" style="cursor:default"><div class="pt"><span><i style="background:var(--teal)"></i>Sample notes</span><span style="color:var(--dim);font-weight:500">23</span></div><div class="drag">⠿ drag MIDI</div></div>
+        <div class="part on"><div class="pt"><span><i style="background:var(--accent2)"></i>Counter-melody</span><div class="vars"><span class="on">A</span><span>B</span><span>C</span><span>D</span></div></div><div class="drag">⠿ drag MIDI</div></div>
+        <div class="part"><div class="pt"><span><i style="background:var(--bass)"></i>Bassline</span><div class="vars"><span>A</span><span class="on">B</span><span>C</span><span>D</span></div></div><div class="drag">⠿ drag MIDI</div></div>
+        <div style="display:flex;flex-direction:column;gap:6px;justify-content:center"><span class="btn go">✦ Write parts</span><span class="btn">↻ Redo the rest</span></div>
+      </div>
+
+      <div class="roll">
+        <div class="legend"><span><i style="background:var(--teal)"></i>from your sample</span><span><i style="background:var(--accent2)"></i>counter-melody</span><span><i style="background:var(--bass)"></i>bassline</span><span><i style="background:var(--gold)"></i>kept (click to keep)</span></div>
+        <svg id="roll" viewBox="0 0 1000 400" preserveAspectRatio="none"></svg>
+      </div>
+
+      <div class="bottom">
+        <span class="btn t">▶ Play all</span>
+        <div class="mixer">Sample <div class="bar"><i></i></div> MIDI parts</div>
+        <span class="btn">Built-in sound: Keys ▾</span>
+        <div class="dragall"><span style="font-size:20px;color:#b98cff">⠿</span><div><b>Drag all MIDI</b><small>one file per part · drops on the beat</small></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<script>
+// fake sample waveform
+let w="";for(let i=0;i<500;i++){const x=i*2,env=0.35+0.5*Math.abs(Math.sin(i/31))*(0.6+0.4*Math.sin(i/7)),h=env*55*(0.7+0.3*Math.random());w+=`<rect x="${x}" y="${75-h}" width="1.2" height="${2*h}" fill="#3a6f66"/>`}
+// detected notes drawn over the waveform, in teal
+const chords=[[57,60,64],[55,59,62],[53,57,60],[52,55,59]];
+chords.forEach((c,b)=>c.forEach(p=>{w+=`<rect x="${b*250+6}" y="${150-(p-46)*5}" width="${236}" height="3" rx="1.5" fill="#3fd1b5" opacity=".9"/>`}));
+document.getElementById("wave").innerHTML=w+[1,2,3].map(b=>`<line x1="${b*250}" y1="0" x2="${b*250}" y2="150" stroke="#2a2d3a"/>`).join("");
+// piano roll: sample (teal, faded), counter-melody (purple), bass (red), kept (gold)
+let r="";for(let p=0;p<=40;p++){r+=`<rect x="0" y="${p*10}" width="1000" height="10" fill="${[1,3,6,8,10].includes((80-p)%12)?"#0f1016":"#13141b"}"/>`}
+for(let b=0;b<=16;b++)r+=`<line x1="${b*62.5}" y1="0" x2="${b*62.5}" y2="400" stroke="${b%4?"#1b1d27":"#2a2d3a"}"/>`;
+const y=p=>(80-p)*10;
+chords.forEach((c,b)=>c.forEach(p=>{r+=`<rect x="${b*250+2}" y="${y(p)}" width="244" height="9" rx="2" fill="#3fd1b5" opacity=".28"/>`}));
+const mel=[[0.5,72,.5],[1,71,.5],[1.5,69,1],[3,67,.5],[3.5,69,.5],[4.5,72,.75],[5.25,74,.75],[6,72,1],[8.5,71,.5],[9,69,.5],[9.5,67,1],[11,64,.5],[11.5,67,.5],[12.5,69,1],[13.5,71,.5],[14,72,1.5]];
+mel.forEach(([s,p,l],i)=>r+=`<rect x="${s*62.5}" y="${y(p)}" width="${l*62.5-3}" height="9" rx="2" fill="${i<2?"#ffb547":"#b98cff"}"/>`);
+const bass=[[0,45,1.5],[1.75,45,.25],[2,52,1],[4,43,1.5],[5.75,43,.25],[6,50,1],[8,41,1.5],[9.75,41,.25],[10,48,1],[12,40,1.5],[13.75,40,.25],[14,47,1],[15,40,1]];
+bass.forEach(([s,p,l])=>r+=`<rect x="${s*62.5}" y="${y(p)}" width="${l*62.5-3}" height="9" rx="2" fill="#ff6b6b"/>`);
+document.getElementById("roll").innerHTML=r;
+</script>
+</body>
+</html>
