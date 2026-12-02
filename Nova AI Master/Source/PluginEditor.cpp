@@ -50,11 +50,13 @@ void NovaAIMasterEditor::timerCallback()
         case NovaAIMasterButtonState::Complete:   current = "Complete"; break;
     }
 
-    if (current != lastPushedButtonState)
+    const auto key = current + "|" + processorRef.statusMessage;
+    if (key != lastPushedButtonState)
     {
-        lastPushedButtonState = current;
+        lastPushedButtonState = key;
         if (webView != nullptr)
-            webView->evaluateJavascript ("window.updateStatus && window.updateStatus('" + current + "');", nullptr);
+            webView->evaluateJavascript ("window.updateStatus && window.updateStatus('" + current + "', "
+                                         + juce::JSON::toString (processorRef.statusMessage) + ");", nullptr);
     }
 }
 

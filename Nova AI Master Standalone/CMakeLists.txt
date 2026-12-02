@@ -95,6 +95,7 @@ target_link_libraries(NovaAIMasterStandalone
 target_compile_definitions(NovaAIMasterStandalone
     PUBLIC
         JUCE_WEB_BROWSER=1
+        JUCE_USE_MP3AUDIOFORMAT=1
 )
 
 if(APPLE)

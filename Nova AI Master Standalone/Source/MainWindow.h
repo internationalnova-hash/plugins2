@@ -37,6 +37,9 @@ private:
     NovaMasterUserPrefs prefs;
     std::unique_ptr<juce::FileChooser> activeFileChooser;
     juce::String lastPushedStatusJson;
+    juce::String lastError;                 // shown in the UI until the next import/master
+    std::unique_ptr<juce::FileOutputStream> dropStream;   // a file dragged onto the window, arriving in chunks
+    juce::File dropFile;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NovaAIMasterMainComponent)
 };

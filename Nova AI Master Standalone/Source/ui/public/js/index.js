@@ -15,6 +15,9 @@ const state = {
 };
 
 const nativeImportMix = getNativeFunction("importMix");
+const nativeDropBegin = getNativeFunction("dropBegin");
+const nativeDropChunk = getNativeFunction("dropChunk");
+const nativeDropEnd = getNativeFunction("dropEnd");
 const nativeBeginMaster = getNativeFunction("beginMaster");
 const nativePreviewOriginal = getNativeFunction("previewOriginal");
 const nativePreviewMaster = getNativeFunction("previewMaster");
@@ -37,6 +40,7 @@ function setRing(fraction) {
 }
 
 function render() {
+  if (dropping) return;
   masterBtn.classList.toggle("disabled", state.busy || !state.hasImport);
   previewBtn.classList.toggle("disabled", state.busy || !state.hasImport);
 
@@ -49,12 +53,12 @@ function render() {
     ringLabel.innerHTML = "MASTER<br>AI";
     ringProgress.classList.remove("analyzing");
     setRing(0);
-    statusText.textContent = "Import a stereo mix to begin.";
+    statusText.textContent = state.error || "Drag your mix in, or click IMPORT MIX (WAV, AIFF, MP3, M4A, FLAC).";
   } else if (!state.hasMaster) {
     ringLabel.innerHTML = "MASTER<br>AI";
     ringProgress.classList.remove("analyzing");
     setRing(0);
-    statusText.textContent = "Ready. Press MASTER for a one-click master.";
+    statusText.textContent = state.error || "Ready. Press MASTER for a one-click master.";
   } else {
     ringLabel.innerHTML = "MASTER<br>COMPLETE";
     ringProgress.classList.remove("analyzing");
@@ -66,6 +70,39 @@ function render() {
 // ── Import ─────────────────────────────────────────────────────────────
 document.getElementById("import-btn").addEventListener("click", () => {
   nativeImportMix();
+});
+
+// ── Drag and drop a file anywhere on the window ─────────────────────
+const AUDIO_EXT = /\.(wav|aiff?|mp3|m4a|flac|ogg)$/i;
+let dropping = false;
+function bytesToBase64(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function sendDroppedFile(file) {
+  if (!AUDIO_EXT.test(file.name)) { state.error = "That isn't an audio file. Drop a WAV, AIFF, MP3, M4A or FLAC."; render(); return; }
+  dropping = true; state.error = ""; render();
+  try {
+    if (!(await nativeDropBegin(file.name))) throw new Error("begin");
+    const CHUNK = 3 * 1024 * 1024;
+    for (let off = 0; off < file.size; off += CHUNK) {
+      const bytes = new Uint8Array(await file.slice(off, off + CHUNK).arrayBuffer());
+      if (!(await nativeDropChunk(bytesToBase64(bytes)))) throw new Error("chunk");
+      statusText.textContent = `Loading ${file.name}... ${Math.min(100, Math.round(((off + CHUNK) / file.size) * 100))}%`;
+    }
+    await nativeDropEnd();
+  } catch (e) {
+    state.error = "Couldn't load that file. Try IMPORT MIX instead.";
+  }
+  dropping = false; render();
+}
+["dragenter", "dragover"].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); document.body.classList.add("drop-hover"); }));
+document.addEventListener("dragleave", (e) => { if (e.target === document.documentElement || e.target === document.body) document.body.classList.remove("drop-hover"); });
+document.addEventListener("drop", (e) => {
+  e.preventDefault(); document.body.classList.remove("drop-hover");
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f && !dropping && !state.busy) sendDroppedFile(f);
 });
 
 // ── Master ────────────────────────────────────────────────────────────
@@ -188,6 +225,8 @@ window.updateStatus = function (status) {
   state.hasMaster = !!status.hasMaster;
   state.busy = !!status.busy;
   state.isPlaying = !!status.isPlaying;
+  state.error = status.error || "";
+  if (state.busy) { render(); return; }   // file details aren't sent while working
 
   if (status.hasImport) {
     trackName.textContent = status.fileName || "Imported mix";

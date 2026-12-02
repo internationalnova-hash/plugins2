@@ -185,11 +185,21 @@ void NovaAIMasterProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     bypassDelay.prepare (spec);
     bypassDelay.setDelay ((float) realtimeEngine.getLatencySamples());
 
-    captureCapacitySamples = (int) (sampleRate * kMaxCaptureSeconds);
-    captureBuffer.setSize (numChannels, captureCapacitySamples, false, true, true);
-    captureWritePos.store (0);
-    isCapturing.store (false);
-    analysisJobRunning.store (false);
+    // Hosts (FL Studio especially) re-prepare plugins on transport and device changes.
+    // A capture in progress keeps going: same rate keeps what it already heard, a new
+    // rate starts the capture over (mixing rates would corrupt the analysis).
+    const int newCapacity = (int) (sampleRate * kMaxCaptureSeconds);
+    const bool sameRate = newCapacity == captureCapacitySamples && captureBuffer.getNumChannels() == numChannels;
+    if (! sameRate)
+    {
+        captureCapacitySamples = newCapacity;
+        captureBuffer.setSize (numChannels, captureCapacitySamples, false, true, true);
+        captureWritePos.store (0);
+    }
+    else if (! isCapturing.load())
+    {
+        captureWritePos.store (0);
+    }
 }
 
 void NovaAIMasterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -197,15 +207,8 @@ void NovaAIMasterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     if (licenseGate.blocks (buffer)) return;   // not activated: pass audio through
     juce::ScopedNoDenormals noDenormals;
 
-    if (*apvts.getRawParameterValue ("bypass") > 0.5f)
-    {
-        // same delay as the processed path, so the A/B preview doesn't shift in time
-        juce::dsp::AudioBlock<float> block (buffer);
-        bypassDelay.process (juce::dsp::ProcessContextReplacing<float> (block));
-        return;
-    }
-
-    // Capture (spec section 31: no allocation - captureBuffer is fixed-size
+    // Capture comes first so it also works while PREVIEW (bypass) is on - it records
+    // the incoming mix either way. (spec section 31: no allocation - captureBuffer is fixed-size
     // from prepareToPlay). If the buffer fills mid-capture, stop and hand
     // off to the background thread via triggerAsyncUpdate() - launching a
     // thread directly here would not be realtime-safe.
@@ -228,6 +231,14 @@ void NovaAIMasterProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
             isCapturing.store (false, std::memory_order_relaxed);
             triggerAsyncUpdate();
         }
+    }
+
+    if (*apvts.getRawParameterValue ("bypass") > 0.5f)
+    {
+        // same delay as the processed path, so the A/B preview doesn't shift in time
+        juce::dsp::AudioBlock<float> block (buffer);
+        bypassDelay.process (juce::dsp::ProcessContextReplacing<float> (block));
+        return;
     }
 
     // Plan handoff from the message thread (spinlock over a small POD
@@ -308,6 +319,7 @@ void NovaAIMasterProcessor::beginAnalyze()
     }
 
     // Idle/Ready/Complete -> start a fresh capture.
+    statusMessage.clear();
     captureWritePos.store (0);
     isCapturing.store (true);
     buttonState.store (NovaAIMasterButtonState::Analyzing);
@@ -321,10 +333,26 @@ void NovaAIMasterProcessor::handleAsyncUpdate()
 
 void NovaAIMasterProcessor::runAnalysisJob (int numCapturedSamples)
 {
-    if (numCapturedSamples <= 0)
+    // Refuse to "master" silence or a blip: FL Studio stopped, the wrong track, or a
+    // capture of under a second would all produce a meaningless plan.
+    juce::String problem;
+    const double rate = getSampleRate() > 0 ? getSampleRate() : 48000.0;
+    if (numCapturedSamples < (int) rate)
+        problem = numCapturedSamples <= 0 ? "Didn't hear any audio. Click, press play in your DAW, let the song play, then click again."
+                                          : "That capture was too short. Let at least 10 seconds of the song play before you click again.";
+    else
     {
-        juce::MessageManager::callAsync ([this] {
+        float peak = 0.0f;
+        for (int ch = 0; ch < captureBuffer.getNumChannels(); ++ch)
+            peak = juce::jmax (peak, captureBuffer.getMagnitude (ch, 0, numCapturedSamples));
+        if (peak < juce::Decibels::decibelsToGain (-60.0f))
+            problem = "Only silence came in. Press play in your DAW while capturing, and put Nova AI Master on the track or master that has the music.";
+    }
+    if (problem.isNotEmpty())
+    {
+        juce::MessageManager::callAsync ([this, problem] {
             analysisJobRunning.store (false);
+            statusMessage = problem;
             buttonState.store (NovaAIMasterButtonState::Idle);
         });
         return;

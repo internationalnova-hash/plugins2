@@ -90,6 +90,9 @@ public:
     // Fired on the message thread when analysis or mastering complete -
     // the editor (task #87) hooks these to refresh the WebView.
     std::function<void()> onAnalysisComplete;
+
+    // Why the last capture didn't lead anywhere (empty when it did). Message thread only.
+    juce::String statusMessage;
     std::function<void()> onMasterApplied;
 
 private:

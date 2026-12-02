@@ -14,6 +14,10 @@ NovaAIMasterMainComponent::NovaAIMasterMainComponent()
                               + "/index.html?v=" + juce::String (juce::Time::getCurrentTime().toMilliseconds());
     webView->goToURL (cacheBustedUrl);
 
+    audioEngine.onImportFinished = [this] (bool ok, juce::String err) { lastError = ok ? juce::String() : err; };
+    audioEngine.onMasterFailed   = [this] (const juce::String& err) { lastError = err; };
+    audioEngine.onMasterFinished = [this] (const NovaAudioProfile&, const NovaMasteringPlan&) { lastError.clear(); };
+
     setSize (1080, 860);
     startTimerHz (10);
 }
@@ -46,7 +50,10 @@ juce::var NovaAIMasterMainComponent::buildStatusVar()
 {
     auto* obj = new juce::DynamicObject();
 
-    obj->setProperty ("busy", audioEngine.isBusy());
+    const bool busy = audioEngine.isBusy();
+    obj->setProperty ("busy", busy);
+    obj->setProperty ("error", lastError);
+    if (busy) return juce::var (obj);   // the worker owns the buffers while busy: don't read them
     obj->setProperty ("hasImport", audioEngine.hasImportedAudio());
     obj->setProperty ("hasMaster", audioEngine.hasMasteredAudio());
     obj->setProperty ("isPlaying", audioEngine.isPlaying());
@@ -96,15 +103,51 @@ juce::WebBrowserComponent::Options NovaAIMasterMainComponent::createWebOptions()
                      .withNativeFunction ("importMix", [this] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion)
                      {
                          activeFileChooser = std::make_unique<juce::FileChooser> (
-                             "Select a stereo mix to import", juce::File(), "*.wav;*.aiff;*.aif");
+                             "Select a stereo mix to import", juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                             "*.wav;*.aiff;*.aif;*.mp3;*.m4a;*.flac;*.ogg");
                          const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
                          activeFileChooser->launchAsync (flags, [this, completion] (const juce::FileChooser& fc) mutable
                          {
                              const auto file = fc.getResult();
                              if (file != juce::File())
+                             {
+                                 lastError.clear();
                                  audioEngine.importFile (file);
+                             }
                              completion (juce::var());
                          });
+                     })
+                     // Drag and drop: the page reads the dropped file and sends it in base64 chunks
+                     // (the web view doesn't hand native code a file path).
+                     .withNativeFunction ("dropBegin", [this] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+                     {
+                         const auto name = juce::File::createLegalFileName (args.isEmpty() ? juce::String ("dropped.wav") : args[0].toString());
+                         const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("NovaAIMaster_drops");
+                         dir.deleteRecursively();
+                         dir.createDirectory();
+                         dropFile = dir.getChildFile (name);
+                         dropStream = std::make_unique<juce::FileOutputStream> (dropFile);
+                         completion (juce::var (dropStream->openedOk()));
+                     })
+                     .withNativeFunction ("dropChunk", [this] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+                     {
+                         bool ok = dropStream != nullptr && ! args.isEmpty();
+                         if (ok)
+                         {
+                             juce::MemoryOutputStream bytes;
+                             ok = juce::Base64::convertFromBase64 (bytes, args[0].toString())
+                               && dropStream->write (bytes.getData(), bytes.getDataSize());
+                         }
+                         completion (juce::var (ok));
+                     })
+                     .withNativeFunction ("dropEnd", [this] (const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+                     {
+                         if (dropStream == nullptr) { completion (juce::var (false)); return; }
+                         dropStream->flush();
+                         dropStream.reset();
+                         lastError.clear();
+                         audioEngine.importFile (dropFile);
+                         completion (juce::var (true));
                      })
                      .withNativeFunction ("beginMaster", [this] (const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
                      {
@@ -124,6 +167,7 @@ juce::WebBrowserComponent::Options NovaAIMasterMainComponent::createWebOptions()
                              else if (loudName == "LOUD")    prefs.loudness = NovaLoudnessMode::Loud;
                              else                              prefs.loudness = NovaLoudnessMode::Streaming;
                          }
+                         lastError.clear();
                          audioEngine.requestMaster (prefs);
                          completion (juce::var());
                      })

@@ -331,10 +331,66 @@ if(APPLE)
     target_compile_definitions(NovaAIMasterPluginWorkflowValidation PRIVATE JUCE_USE_CURL=0)
 endif()
 
+juce_add_console_app(NovaAIMasterHostScenarios
+    COMPANY_NAME "International Nova"
+    BUNDLE_ID "com.internationalnova.novaaimaster.hostscenarios"
+    VERSION ${PROJECT_VERSION}
+)
+
+target_sources(NovaAIMasterHostScenarios PRIVATE
+    Source/HostScenarioValidation.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    ${NOVA_AI_CORE_DIR}/NovaAIMasterEngine.cpp
+    ${NOVA_AI_CORE_DIR}/Analysis/NovaLoudnessAnalyzer.cpp
+    ${NOVA_AI_CORE_DIR}/Analysis/NovaDynamicsAnalyzer.cpp
+    ${NOVA_AI_CORE_DIR}/Analysis/NovaSpectralAnalyzer.cpp
+    ${NOVA_AI_CORE_DIR}/Analysis/NovaStereoAnalyzer.cpp
+    ${NOVA_AI_CORE_DIR}/Decision/NovaMasteringDecisionEngine.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaCorrectiveEQ.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaResonanceControl.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaGlueCompressor.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaSaturation.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaStereoProcessor.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaSoftClipper.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaLimiter.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaMasteringChain.cpp
+)
+
+target_include_directories(NovaAIMasterHostScenarios PRIVATE ${NOVA_AI_CORE_DIR})
+
+target_link_libraries(NovaAIMasterHostScenarios PRIVATE
+    NovaAIMaster_WebUI
+    juce::juce_audio_basics
+    juce::juce_audio_devices
+    juce::juce_audio_formats
+    juce::juce_audio_processors
+    juce::juce_audio_utils
+    juce::juce_core
+    juce::juce_data_structures
+    juce::juce_dsp
+    juce::juce_events
+    juce::juce_graphics
+    juce::juce_gui_basics
+    juce::juce_gui_extra
+    juce::juce_recommended_config_flags
+)
+
+target_compile_definitions(NovaAIMasterHostScenarios PRIVATE
+    JucePlugin_Name="NovaAIMasterHostScenarios"
+    JUCE_WEB_BROWSER=1
+    JUCE_MODAL_LOOPS_PERMITTED=1
+)
+
+if(APPLE)
+    target_compile_definitions(NovaAIMasterHostScenarios PRIVATE JUCE_USE_CURL=0)
+endif()
+
 # ── Nova license activation (one-time keys and Nova All Access) ──
 include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/NovaLicense/NovaLicense.cmake)
 nova_license_enable(NovaAIMaster)
 nova_license_test_target(NovaAIMasterPluginWorkflowValidation)
+nova_license_test_target(NovaAIMasterHostScenarios)
 
 # Windows: WebView2 (Edge) backend for the WebView UI (no-op on macOS)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/cmake/NovaWindows.cmake)

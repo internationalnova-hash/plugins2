@@ -35,7 +35,7 @@ function renderRing() {
     case "Idle":
       ringLabel.innerHTML = "MASTER<br>AI";
       ringPct.textContent = "";
-      statusText.textContent = "Play audio, then press MASTER AI to analyze.";
+      statusText.textContent = state.message || "Click MASTER AI, press play in your DAW, then click again after the loudest part.";
       setRing(0);
       masterBtn.classList.add("disabled");
       break;
@@ -63,7 +63,7 @@ function renderRing() {
     case "Complete":
       ringLabel.innerHTML = "MASTER<br>COMPLETE";
       ringPct.textContent = "";
-      statusText.textContent = "Master applied. Use PREVIEW to A/B against the original.";
+      statusText.textContent = "Master applied. PREVIEW to A/B, MASTER to redo with new settings, or click the ring to capture again.";
       setRing(1);
       masterBtn.classList.remove("disabled");
       break;
@@ -78,7 +78,7 @@ function setRing(fraction, glow) {
 
 document.getElementById("ring-btn").addEventListener("click", () => {
   if (state.buttonState === "Idle" || state.buttonState === "Ready" || state.buttonState === "Complete") {
-    if (state.buttonState === "Ready" || state.buttonState === "Complete") {
+    if (state.buttonState === "Ready") {
       handleMaster();
     } else {
       nativeBeginAnalyze();
@@ -175,9 +175,11 @@ window.addEventListener("pointermove", (e) => { if (draggingIntensity) setIntens
 window.addEventListener("pointerup", () => { draggingIntensity = false; });
 
 // ── Native -> JS status push (called from a C++ timer) ───────────────────
-window.updateStatus = function (buttonState) {
-  if (state.buttonState !== buttonState) {
+window.updateStatus = function (buttonState, message) {
+  const msg = message || "";
+  if (state.buttonState !== buttonState || state.message !== msg) {
     state.buttonState = buttonState;
+    state.message = msg;
     renderRing();
   }
 };
