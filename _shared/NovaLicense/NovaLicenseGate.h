@@ -6,6 +6,10 @@
 //   processBlock (first): if (licenseGate.blocks (buffer)) return;
 //   Editor (constructor end):   NovaLicenseOverlay::attachTo (*this);
 //
+//   A standalone app with no AudioProcessor:
+//     NovaLicenseGate gate { "nova-aimaster", "Nova AI Master" };   // member
+//     NovaLicenseOverlay::attachTo (mainComponent, gate);            // after its UI is added
+//
 // Until the plugin is activated, effects pass audio through untouched (instruments
 // are silent) and the editor shows the Nova unlock screen instead of the plugin UI.
 // One-time keys unlock this plugin; a Nova All Access key unlocks every Nova plugin.
@@ -24,9 +28,18 @@ class NovaLicenseGate : private juce::Timer
 {
 public:
     NovaLicenseGate (juce::AudioProcessor& p, juce::String storeId, juce::String productNameIn)
-        : processor (p), license (std::move (storeId)), productName (std::move (productNameIn))
+        : processor (&p), license (std::move (storeId)), productName (std::move (productNameIn))
     {
-        registry()[&processor] = this;
+        registry()[processor] = this;
+        refresh();
+        license.refreshIfDue ([this] { refresh(); });
+        startTimer (3000);
+    }
+
+    /** For a standalone app that has no AudioProcessor (gates the UI only). */
+    NovaLicenseGate (juce::String storeId, juce::String productNameIn)
+        : license (std::move (storeId)), productName (std::move (productNameIn))
+    {
         refresh();
         license.refreshIfDue ([this] { refresh(); });
         startTimer (3000);
@@ -35,7 +48,7 @@ public:
     ~NovaLicenseGate() override
     {
         stopTimer();
-        registry().erase (&processor);
+        if (processor != nullptr) registry().erase (processor);
     }
 
     /** Audio thread: true while locked (the caller returns from processBlock). */
@@ -47,7 +60,7 @@ public:
         buffer.clear();               // an instrument stays silent
        #else
         // an effect passes its input through untouched (extra output channels silent)
-        for (int ch = processor.getTotalNumInputChannels(); ch < buffer.getNumChannels(); ++ch)
+        for (int ch = processor->getTotalNumInputChannels(); ch < buffer.getNumChannels(); ++ch)
             buffer.clear (ch, 0, buffer.getNumSamples());
        #endif
         return true;
@@ -83,7 +96,7 @@ private:
         return r;
     }
 
-    juce::AudioProcessor& processor;
+    juce::AudioProcessor* processor = nullptr;
     std::atomic<bool> unlocked { false };
     int ticks = 0;
 };
@@ -99,6 +112,12 @@ public:
     {
         if (auto* gate = NovaLicenseGate::forProcessor (editor.getAudioProcessor()))
             new NovaLicenseOverlay (editor, *gate);
+    }
+
+    /** Adds the unlock screen to any component (a standalone app's main window content). */
+    static void attachTo (juce::Component& host, NovaLicenseGate& gate)
+    {
+        new NovaLicenseOverlay (host, gate);
     }
 
     ~NovaLicenseOverlay() override
@@ -215,8 +234,8 @@ private:
         }
     };
 
-    NovaLicenseOverlay (juce::AudioProcessorEditor& editor, NovaLicenseGate& g)
-        : gate (g), host (&editor)
+    NovaLicenseOverlay (juce::Component& hostComponent, NovaLicenseGate& g)
+        : gate (g), host (&hostComponent)
     {
         setLookAndFeel (&look);
         setWantsKeyboardFocus (true);

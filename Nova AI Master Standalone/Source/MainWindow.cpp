@@ -20,6 +20,7 @@ NovaAIMasterMainComponent::NovaAIMasterMainComponent()
 
     setSize (1080, 860);
     startTimerHz (10);
+    NovaLicenseOverlay::attachTo (*this, licenseGate);   // unlock screen until activated
 }
 
 NovaAIMasterMainComponent::~NovaAIMasterMainComponent()

@@ -10,7 +10,7 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "" FORCE)
 endif()
 
-project(NovaAIMasterStandalone VERSION 0.1.0)
+project(NovaAIMasterStandalone VERSION 0.1.2)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -154,3 +154,8 @@ target_compile_definitions(NovaAIMasterEndToEndValidation PRIVATE
 if(APPLE)
     target_compile_definitions(NovaAIMasterEndToEndValidation PRIVATE JUCE_USE_CURL=0)
 endif()
+
+# Nova license (same key as the plugin, or Nova All Access)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/NovaLicense/NovaLicense.cmake)
+nova_license_enable(NovaAIMasterStandalone)
+nova_license_test_target(NovaAIMasterEndToEndValidation)

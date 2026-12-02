@@ -11,7 +11,7 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "" FORCE)
 endif()
 
-project(NovaAIMaster VERSION 0.1.1)
+project(NovaAIMaster VERSION 0.1.2)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -43,11 +43,11 @@ set(AU_MAIN_TYPE "")
 set(LV2_URI "")
 
 if(WIN32)
-    set(PLUGIN_FORMATS VST3 ${NOVA_AAX_FORMAT} Standalone)
+    set(PLUGIN_FORMATS VST3 ${NOVA_AAX_FORMAT})
     set(NEEDS_WEBVIEW2 TRUE)
     set(WEBVIEW_BACKEND "WebView2")
 elseif(APPLE)
-    set(PLUGIN_FORMATS VST3 AU ${NOVA_AAX_FORMAT} Standalone)
+    set(PLUGIN_FORMATS VST3 AU ${NOVA_AAX_FORMAT})
     set(WEBVIEW_BACKEND "WKWebView")
     set(AU_MAIN_TYPE kAudioUnitType_Effect)
 elseif(UNIX)
@@ -386,12 +386,93 @@ if(APPLE)
     target_compile_definitions(NovaAIMasterHostScenarios PRIVATE JUCE_USE_CURL=0)
 endif()
 
+
+# ── The standalone app ─────────────────────────────────────────────────
+# Not JUCE's plugin wrapper (that one could only capture live input): the file-based
+# app from ../Nova AI Master Standalone - drop or import a song, master, preview, export.
+# Built as "NovaAIMaster_Standalone" into the same artefacts/Standalone folder the
+# wrapper used, so the store packaging (sign_and_notarize.sh, build-windows.yml) and
+# NovaAIMaster_All pick it up unchanged.
+set(NOVA_AI_APP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Nova AI Master Standalone")
+
+juce_add_binary_data(NovaAIMasterApp_WebUI
+    SOURCES
+        "${NOVA_AI_APP_DIR}/Source/ui/public/index.html"
+        "${NOVA_AI_APP_DIR}/Source/ui/public/js/index.js"
+        "${NOVA_AI_APP_DIR}/Source/ui/public/js/juce/index.js"
+        "${NOVA_AI_APP_DIR}/Source/ui/public/js/juce/check_native_interop.js"
+    NAMESPACE nova_ai_master_standalone_BinaryData
+)
+
+juce_add_gui_app(NovaAIMaster_Standalone
+    COMPANY_NAME  "International Nova"
+    BUNDLE_ID     "com.internationalnova.novaaimaster.standalone"
+    PRODUCT_NAME  "Nova AI Master"
+    VERSION       ${PROJECT_VERSION}
+    NEEDS_WEBVIEW2 ${NEEDS_WEBVIEW2}
+)
+juce_generate_juce_header(NovaAIMaster_Standalone)
+
+target_sources(NovaAIMaster_Standalone PRIVATE
+    "${NOVA_AI_APP_DIR}/Source/Main.cpp"
+    "${NOVA_AI_APP_DIR}/Source/MainWindow.cpp"
+    "${NOVA_AI_APP_DIR}/Source/AudioEngine.cpp"
+    ${NOVA_AI_CORE_DIR}/NovaAIMasterEngine.cpp
+    ${NOVA_AI_CORE_DIR}/Analysis/NovaLoudnessAnalyzer.cpp
+    ${NOVA_AI_CORE_DIR}/Analysis/NovaDynamicsAnalyzer.cpp
+    ${NOVA_AI_CORE_DIR}/Analysis/NovaSpectralAnalyzer.cpp
+    ${NOVA_AI_CORE_DIR}/Analysis/NovaStereoAnalyzer.cpp
+    ${NOVA_AI_CORE_DIR}/Decision/NovaMasteringDecisionEngine.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaCorrectiveEQ.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaResonanceControl.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaGlueCompressor.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaSaturation.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaStereoProcessor.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaSoftClipper.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaLimiter.cpp
+    ${NOVA_AI_CORE_DIR}/DSP/NovaMasteringChain.cpp
+)
+target_include_directories(NovaAIMaster_Standalone PRIVATE ${NOVA_AI_CORE_DIR} "${NOVA_AI_APP_DIR}/Source")
+target_link_libraries(NovaAIMaster_Standalone
+    PRIVATE
+        NovaAIMasterApp_WebUI
+        juce::juce_audio_basics
+        juce::juce_audio_devices
+        juce::juce_audio_formats
+        juce::juce_audio_processors
+        juce::juce_audio_utils
+        juce::juce_core
+        juce::juce_data_structures
+        juce::juce_dsp
+        juce::juce_events
+        juce::juce_graphics
+        juce::juce_gui_basics
+        juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags
+)
+target_compile_definitions(NovaAIMaster_Standalone PUBLIC
+    JUCE_WEB_BROWSER=1
+    JUCE_USE_CURL=0
+    JUCE_USE_MP3AUDIOFORMAT=1
+    JUCE_VST3_CAN_REPLACE_VST2=0
+)
+set_target_properties(NovaAIMaster_Standalone PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${PLUGIN_TARGET}_artefacts/$<CONFIG>/Standalone"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${PLUGIN_TARGET}_artefacts/$<CONFIG>/Standalone"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${PLUGIN_TARGET}_artefacts/$<CONFIG>/Standalone")
+add_dependencies(${PLUGIN_TARGET}_All NovaAIMaster_Standalone)
+
 # ── Nova license activation (one-time keys and Nova All Access) ──
 include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/NovaLicense/NovaLicense.cmake)
 nova_license_enable(NovaAIMaster)
+nova_license_enable(NovaAIMaster_Standalone)
 nova_license_test_target(NovaAIMasterPluginWorkflowValidation)
 nova_license_test_target(NovaAIMasterHostScenarios)
 
 # Windows: WebView2 (Edge) backend for the WebView UI (no-op on macOS)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../_shared/cmake/NovaWindows.cmake)
 nova_windows_webview2(NovaAIMaster)
+nova_windows_webview2(NovaAIMaster_Standalone)

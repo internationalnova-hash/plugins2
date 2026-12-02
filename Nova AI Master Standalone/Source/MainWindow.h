@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "AudioEngine.h"
+#include "NovaLicenseGate.h"
 
 class NovaAIMasterMainComponent : public juce::Component,
                                   private juce::Timer
@@ -33,6 +34,7 @@ private:
     std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& url);
     juce::WebBrowserComponent::Options createWebOptions();
 
+    NovaLicenseGate licenseGate { "nova-aimaster", "Nova AI Master" };   // same key as the plugin, or All Access
     NovaAIMasterAudioEngine audioEngine;
     NovaMasterUserPrefs prefs;
     std::unique_ptr<juce::FileChooser> activeFileChooser;
