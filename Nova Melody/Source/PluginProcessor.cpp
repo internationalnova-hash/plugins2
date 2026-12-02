@@ -258,6 +258,7 @@ void NovaMelodyProcessor::setPreview (bool play)
 void NovaMelodyProcessor::startRecording (bool useMic)
 {
     if (recording.load() || analysing.load()) return;
+    clearHum();                      // a new take replaces the old one: stop playing the old line now
     captureLen.store (0);
     captureStartBeat = -1;
     captureFromMic = useMic;
@@ -282,6 +283,18 @@ void NovaMelodyProcessor::startRecording (bool useMic)
     if (mic != nullptr) mic->addAudioCallback (this);
     humStatus = useMic ? "Recording from the mic - hum, then press stop." : "Recording from the track input - hum, then press stop.";
     recording.store (true);
+    bump();
+}
+
+void NovaMelodyProcessor::clearHum()
+{
+    if (recording.load() || analysing.load()) return;
+    hum = NovaMelody::HumResult {};
+    humOut.clear();
+    humExtraMode = 0;
+    captureLen.store (0);
+    humStatus = "";
+    publish();
     bump();
 }
 

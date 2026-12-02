@@ -140,6 +140,7 @@
   .take2 .hd .chip { font-size: 11px; padding: 4px 8px; }
   .tapbig { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 13px; pointer-events: none; }
 
+  #eraseHum:disabled { opacity: .35; cursor: default; }
 </style>
 </head>
 <body>
@@ -289,7 +290,8 @@
           <div class="rec">
             <select class="sel" id="recSrc"><option value="1">Mic</option><option value="0">Track input</option></select>
             <span>or <span class="link" id="pick">choose / drop a voice memo</span></span>
-            <div class="recbtn" id="recBtn" title="Record"><i></i></div>
+            <button class="btn ghost" id="eraseHum" title="Erase this take and the notes made from it" style="padding:5px 10px">✕ Erase</button>
+            <div class="recbtn" id="recBtn" title="Record (replaces the current take)"><i></i></div>
           </div>
           <div class="status" id="humStatus"></div>
         </div>

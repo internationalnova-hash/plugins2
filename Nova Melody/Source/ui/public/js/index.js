@@ -142,6 +142,7 @@ $("groove").onclick = () => act("humExtra", 1);
 $("answer").onclick = () => act("humExtra", 2);
 $("pick").onclick = () => act("chooseFile");
 $("recBtn").onclick = () => frame.rec ? act("stop") : act("record", $("recSrc").value === "1");
+$("eraseHum").onclick = () => act("clearHum");
 
 // drop a voice memo anywhere on the Hum it page
 const take = $("take");
@@ -296,6 +297,7 @@ $("cGen").addEventListener("click", e => {
 function renderHumText() {
   const h = state?.hum || {};
   $("humStatus").textContent = frame.rec ? `Recording… ${frame.recSec.toFixed(1)} s — press ■ to stop` : (state?.analysing ? "Listening to your take…" : (h.status || ""));
+  $("eraseHum").disabled = !h.ok && !(state?.take?.length);
   $("takeInfo").textContent = h.ok ? `${h.heard.length} notes · ${Math.round(h.len / 4)} bars · ${h.key.name}` : "";
   $("recBtn").classList.toggle("on", frame.rec);
   $("recBtn").title = frame.rec ? "Stop" : "Record";

@@ -62,6 +62,7 @@ public:
     // hum
     void startRecording (bool useMic);
     void stopRecording();
+    void clearHum();                                 // Erase: drop the take and everything made from it
     bool isRecording() const noexcept { return recording.load(); }
     void loadHumFile (const juce::File& f);
     void loadHumBytes (const juce::String& name, const juce::MemoryBlock& data);

@@ -299,6 +299,7 @@ juce::WebBrowserComponent::Options NovaMelodyEditor::createWebOptions()
             else if (what == "preview") proc.setPreview ((bool) arg);
             else if (what == "playRec") (bool) arg ? proc.startPlayRecording() : proc.stopPlayRecording();
             else if (what == "clearTake") proc.clearTake();
+            else if (what == "clearHum") proc.clearHum();
             else if (what == "chooseFile")
             {
                 chooser = std::make_unique<juce::FileChooser> ("Choose a voice memo or recording", juce::File(),

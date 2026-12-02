@@ -180,6 +180,24 @@ int main()
         juce::MemoryInputStream ms (mid, false);
         juce::MidiFile f;
         check (f.readFrom (ms), "Export / drag gives a valid MIDI file (" + juce::String ((int) mid.getSize()) + " bytes)");
+
+        // Erase: the take and its notes are gone and nothing plays
+        proc->clearHum();
+        const auto stE = juce::JSON::parse (proc->getStateJson());
+        check (proc->currentNotes().empty() && ! (bool) stE["hum"]["ok"], "Erase clears the hum take and its notes");
+        run (*proc, 20);
+        auto re = run (*proc, 200);
+        check (re.noteOns == 0, "after Erase nothing plays (" + juce::String (re.noteOns) + " note-ons)");
+
+        // a second take replaces the first (doesn't play on top of it)
+        proc->loadHumBytes ("hum.wav", humWav (48000));
+        pump (15000, [&] { return ! juce::JSON::parse (proc->getStateJson())["analysing"]; });
+        proc->remakeHum();
+        check (proc->currentNotes().size() == 4, "a new take gives just its own 4 notes (" + juce::String ((int) proc->currentNotes().size()) + ")");
+        proc->startRecording (false);
+        check (proc->currentNotes().empty(), "starting a new recording silences the old take");
+        proc->stopRecording();
+        pump (3000, [&] { return ! juce::JSON::parse (proc->getStateJson())["analysing"]; });
     }
 
     // ── Play tab ───────────────────────────────────────────────────────────
