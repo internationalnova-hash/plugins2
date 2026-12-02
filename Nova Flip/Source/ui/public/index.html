@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nova Flip</title>
+<style>
+  :root{--bg:#0e0f14;--panel:#14151c;--panel2:#191b24;--line:#262935;--text:#e9eaf2;--soft:#a7abbb;--dim:#6c7083;
+        --accent:#9650ff;--accent2:#b98cff;--teal:#3fd1b5;--gold:#ffb547}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:-apple-system,"SF Pro Text","Inter","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none}
+  #app{width:1180px;height:690px;transform-origin:0 0;display:grid;grid-template-rows:64px 1fr}
+  .top{display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#12131a,#0e0f14)}
+  .brand{font-weight:800;letter-spacing:.32em;font-size:17px}.brand b{color:var(--accent2)}
+  .tabs{display:flex;gap:4px;background:#12131a;border:1px solid var(--line);border-radius:12px;padding:4px}
+  .tab{padding:8px 16px;border-radius:9px;font-weight:700;font-size:13.5px;color:var(--soft);cursor:pointer;display:flex;align-items:center;gap:8px}
+  .tab.on{background:linear-gradient(180deg,#3a2470,#2a1a52);color:#fff;box-shadow:inset 0 0 0 1px #5a3aa0}
+  .tab .dot{width:7px;height:7px;border-radius:50%}
+  .spacer{flex:1}
+  .pill{border:1px solid var(--line);border-radius:9px;padding:7px 12px;font-size:12.5px;color:var(--soft);background:#12131a;white-space:nowrap}
+  .pill b{color:#fff}
+  .body{display:grid;grid-template-columns:300px 1fr;min-height:0}
+  .side{border-right:1px solid var(--line);padding:16px 18px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+  .h{font-size:10.5px;letter-spacing:.2em;color:var(--dim);font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between}
+  .h em{font-style:normal;letter-spacing:0;color:var(--soft);font-weight:500}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--line);background:#14161e;border-radius:8px;padding:6px 10px;font-size:12.5px;color:var(--soft);cursor:pointer}
+  .chip.on{background:#2a1a52;border-color:#6a46bd;color:#fff}
+  .chip.t.on{background:#123a33;border-color:#2b8f7c}
+  .slider{display:grid;grid-template-columns:96px 1fr 44px;align-items:center;gap:8px;font-size:12.5px;color:var(--soft);margin:5px 0}
+  .slider .bar{height:4px;border-radius:2px;background:#262935;position:relative;cursor:pointer}
+  .slider .bar::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
+  .slider .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:linear-gradient(90deg,#7a3cf0,#b98cff)}
+  .slider .bar b{position:absolute;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+  .slider span:last-child{text-align:right;color:#fff}
+  .slider.t .bar i{background:var(--teal)}
+  .tog{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--text);margin:6px 0;cursor:pointer}
+  .tog i{width:36px;height:20px;border-radius:10px;background:#2b2e3a;position:relative;flex:none}
+  .tog i::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .12s}
+  .tog i.on{background:var(--accent)} .tog i.on::after{left:19px}
+  .main{display:grid;grid-template-rows:150px auto 1fr;gap:12px;padding:16px;min-height:0;position:relative}
+  .sample{position:relative;border:1px dashed #3a3e52;border-radius:12px;background:#0b0c11;overflow:hidden}
+  .sample.drop,.empty.drop{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal) inset}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .sample .lbl{position:absolute;left:14px;top:10px;font-size:10.5px;letter-spacing:.2em;color:var(--dim);font-weight:700;z-index:2}
+  .sample .lbl em{font-style:normal;color:var(--teal);letter-spacing:0;font-weight:600;margin-left:8px}
+  .sample .acts{position:absolute;right:12px;top:8px;display:flex;gap:6px;z-index:2}
+  .btn{border:1px solid var(--line);background:#161822;border-radius:9px;padding:7px 12px;font-size:12.5px;color:var(--text);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .btn:hover{background:#1c1f2b}
+  .btn.go{background:linear-gradient(180deg,#8a4dff,#6a2ff0);border-color:transparent;color:#fff;box-shadow:0 6px 18px rgba(130,70,255,.35)}
+  .btn[disabled]{opacity:.4;pointer-events:none}
+  .row{display:flex;gap:10px;align-items:stretch;min-height:64px}
+  .card{flex:1;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .card .pt{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700;gap:6px}
+  .card .pt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card .pt i{width:9px;height:9px;border-radius:3px;display:inline-block;margin-right:7px}
+  .card .sub{font-size:11.5px;color:var(--soft)}
+  .vars{display:flex;gap:4px;flex:none}
+  .vars span{font-size:10.5px;padding:2px 7px;border-radius:5px;border:1px solid var(--line);color:var(--soft);cursor:pointer}
+  .vars span.on{background:#2a1a52;border-color:#6a46bd;color:#fff}
+  .roll{position:relative;border:1px solid var(--line);border-radius:12px;background:#0b0c11;overflow:hidden;cursor:pointer}
+  .legend{position:absolute;right:12px;top:8px;display:flex;gap:12px;font-size:11.5px;color:var(--soft);z-index:2;pointer-events:none}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+  .empty{position:absolute;inset:16px;border:2px dashed #3a3e52;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0b0c11;z-index:5;text-align:center;cursor:pointer}
+  .empty h2{font-size:22px;font-weight:700}
+  .empty p{color:var(--soft);font-size:13.5px;line-height:1.6;max-width:520px}
+  .busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(11,12,17,.72);z-index:6;font-size:14px;color:var(--teal);font-weight:600;gap:10px}
+  .busy.on{display:flex}
+  .spin{width:16px;height:16px;border-radius:50%;border:2px solid #2b8f7c;border-top-color:transparent;animation:sp 0.8s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .status{position:absolute;left:16px;right:16px;bottom:16px;z-index:4;font-size:12.5px;color:#ffcf7a;pointer-events:none;text-align:center}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div class="brand">NOVA <b>FLIP</b></div>
+    <div class="tabs">
+      <div class="tab" data-tab="0"><span class="dot" style="background:var(--teal)"></span>Sample &rarr; MIDI</div>
+      <div class="tab" data-tab="1"><span class="dot" style="background:var(--accent2)"></span>Write parts</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="pill" id="pTempo">Tempo <b>&mdash;</b></div>
+    <div class="pill" id="pKey">Key <b>&mdash;</b></div>
+    <div class="pill" id="pLen">Length <b>&mdash;</b></div>
+  </div>
+  <div class="body">
+    <div class="side">
+      <div id="sideRead">
+        <div><div class="h">READ THE SAMPLE AS <em>what to pull out</em></div><div class="chips" id="readAs"></div></div>
+        <div style="margin-top:16px"><div class="h">CLEAN UP <em>exact &harr; tidy</em></div>
+          <div class="slider t" data-p="sensitivity" data-min="0" data-max="100" data-fmt="pct"><span>Sensitivity</span><div class="bar"><i></i><b></b></div><span></span></div>
+          <div class="slider t" data-p="minNote" data-min="30" data-max="400" data-fmt="ms"><span>Min note</span><div class="bar"><i></i><b></b></div><span></span></div>
+          <div class="slider t" data-p="quantize" data-min="0" data-max="100" data-fmt="pct"><span>Quantize</span><div class="bar"><i></i><b></b></div><span></span></div>
+          <div class="tog" data-p="snapKey">Snap to the key <i></i></div>
+        </div>
+      </div>
+      <div id="sideWrite">
+        <div><div class="h">WRITE <em>parts that fit the sample</em></div><div class="chips" id="parts"></div></div>
+        <div style="margin-top:16px"><div class="h">GENRE</div><div class="chips" id="genres"></div></div>
+        <div style="margin-top:16px"><div class="h">FEEL</div>
+          <div class="slider" data-p="busy" data-min="0" data-max="100" data-fmt="pct"><span>Busy</span><div class="bar"><i></i><b></b></div><span></span></div>
+          <div class="tog" data-p="answer">Answer the sample (call &amp; response) <i></i></div>
+          <div class="tog" data-p="avoidRange">Stay out of the sample's range <i></i></div>
+        </div>
+      </div>
+      <div style="margin-top:auto"><div class="h">LISTEN <em>press &#9654; below</em></div>
+        <div class="slider t" data-p="mix" data-min="0" data-max="100" data-fmt="mix"><span>Sample &harr; MIDI</span><div class="bar"><i></i><b></b></div><span></span></div>
+      </div>
+    </div>
+
+    <div class="main" id="main">
+      <div class="sample" id="sample">
+        <div class="lbl">YOUR SAMPLE <em id="sInfo"></em></div>
+        <div class="acts"><span class="btn" id="bReplace">Replace&hellip;</span><span class="btn" id="bErase">&#10005; Erase</span></div>
+        <canvas id="cWave"></canvas>
+      </div>
+      <div class="row" id="cards"></div>
+      <div class="roll" id="roll">
+        <div class="legend" id="legend"></div>
+        <canvas id="cRoll"></canvas>
+      </div>
+      <div class="status" id="status"></div>
+      <div class="empty" id="empty">
+        <h2>Drop a sample here</h2>
+        <p>Any loop or one-shot with notes in it &mdash; keys, guitar, a vocal chop, a full loop. Nova Flip writes down its notes as MIDI, then writes counter-melodies, basslines and more that fit it.</p>
+        <span class="btn go" id="bChoose">Choose a sample&hellip;</span>
+      </div>
+      <div class="busy" id="busy"><div class="spin"></div><span>Listening to the sample&hellip;</span></div>
+    </div>
+  </div>
+</div>
+<script type="module" src="js/index.js"></script>
+</body>
+</html>
