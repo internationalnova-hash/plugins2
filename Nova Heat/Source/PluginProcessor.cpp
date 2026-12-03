@@ -343,17 +343,40 @@ void NovaHeatAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         }
     }
 
-    for (int channel = 0; channel < totalNumInputChannels; ++channel)
+    // Wet level: Magic matches the processed loudness to the input (true auto-gain); otherwise a fixed
+    // drive trim. Either way it's applied to the wet signal only, so Mix 0% stays exactly dry.
     {
-        auto* wet = buffer.getWritePointer (channel);
-        const auto* dry = dryBuffer.getReadPointer (channel);
+        const int n = buffer.getNumSamples();
+        float dryPow = 0.0f, wetPow = 0.0f;
+        for (int channel = 0; channel < totalNumInputChannels; ++channel)
+        {
+            const auto* wet = buffer.getReadPointer (channel);
+            const auto* dry = dryBuffer.getReadPointer (channel);
+            for (int i = 0; i < n; ++i) { dryPow += dry[i] * dry[i]; wetPow += wet[i] * wet[i]; }
+        }
+        const float norm = 1.0f / (float) juce::jmax (1, n * totalNumInputChannels);
+        const float a = 1.0f - std::exp (-(float) n / (0.3f * (float) currentSampleRate));   // ~300 ms
+        magicDryPow += a * (dryPow * norm - magicDryPow);
+        magicWetPow += a * (wetPow * norm - magicWetPow);
 
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-            wet[sample] = (dry[sample] * (1.0f - mixNorm)) + (wet[sample] * mixNorm);
+        float targetDb = -(drive * 0.3f);
+        if (magicOn && magicDryPow > 1.0e-9f && magicWetPow > 1.0e-12f)
+            targetDb = juce::jlimit (-36.0f, 6.0f, 10.0f * std::log10 (magicDryPow / magicWetPow));
+        const float startDb = magicGainDb;
+        magicGainDb = targetDb;
+        for (int channel = 0; channel < totalNumInputChannels; ++channel)
+        {
+            auto* wet = buffer.getWritePointer (channel);
+            const auto* dry = dryBuffer.getReadPointer (channel);
+            for (int i = 0; i < n; ++i)
+            {
+                const float g = juce::Decibels::decibelsToGain (startDb + (targetDb - startDb) * (float) (i + 1) / (float) n);
+                wet[i] = (dry[i] * (1.0f - mixNorm)) + (wet[i] * g * mixNorm);
+            }
+        }
     }
 
-    const auto autoTrimDb = -(drive * 0.3f) + (magicOn ? -0.5f * magicIntensity : 0.0f);
-    outputTrim.setGainDecibels (outputGainDb + autoTrimDb);
+    outputTrim.setGainDecibels (outputGainDb);
     outputTrim.process (wetContext);
 
     float peak = 0.0f;

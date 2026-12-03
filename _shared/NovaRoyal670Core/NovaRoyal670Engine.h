@@ -124,6 +124,10 @@ private:
     // Pre-allocated scratch for the bypass dry/wet crossfade - resized
     // once in prepare(), never allocated on the audio thread.
     juce::AudioBuffer<float> dryBuffer;
+    // Delays the dry tap by the oversamplers' latency so Mix and Bypass stay in time with the wet path.
+    static constexpr int kDryRing = 16384;
+    juce::AudioBuffer<float> dryRing { 2, kDryRing };
+    int dryRingPos = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NovaRoyal670Engine)
 };

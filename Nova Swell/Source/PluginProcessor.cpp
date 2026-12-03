@@ -307,7 +307,7 @@ void NovaSwellAudioProcessor::setHitNormalised (double x)
 }
 
 int NovaSwellAudioProcessor::getNumPrograms() { return kNumPresets; }
-const juce::String NovaSwellAudioProcessor::getProgramName (int i) { return juce::isPositiveAndBelow (i, kNumPresets) ? kPresets[i].name : ""; }
+const juce::String NovaSwellAudioProcessor::getProgramName (int i) { return juce::isPositiveAndBelow (i, kNumPresets) ? juce::String::fromUTF8 (kPresets[i].name) : juce::String(); }
 
 void NovaSwellAudioProcessor::setCurrentProgram (int i)
 {

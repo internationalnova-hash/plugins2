@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "NovaHostBypass.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <atomic>
 #include <mutex>
@@ -33,6 +34,9 @@ public:
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Host bypass (DAW bypass button): play the input delayed by our latency, so the track stays in time.
+    void processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override { hostBypass.process (b, getLatencySamples()); }
+    NovaHostBypass hostBypass;
     using AudioProcessor::processBlock;
 
     juce::AudioProcessorEditor* createEditor() override;

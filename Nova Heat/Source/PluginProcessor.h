@@ -66,6 +66,8 @@ private:
     double currentSampleRate { 44100.0 };
     float envelopeState { 0.0f };
     float peakHold { 0.0f };
+    // Magic auto-gain: smoothed dry / wet power and the applied wet gain (dB)
+    float magicDryPow { 0.0f }, magicWetPow { 0.0f }, magicGainDb { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NovaHeatAudioProcessor)
 };

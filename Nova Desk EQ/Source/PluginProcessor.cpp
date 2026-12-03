@@ -228,6 +228,7 @@ void NovaDeskEQAudioProcessor::prepareToPlay (double sampleRate, int samplesPerB
     rawInputBufferD.clear();
 
     setLatencySamples (drive.getLatencySamples());
+    dryDelay.clear(); rawDelay.clear(); dryDelayD.clear(); rawDelayD.clear();
 
     // Mix/bypass smoothers are shared control-rate state across both
     // precision paths (see the template declaration's comment).
@@ -325,6 +326,8 @@ void NovaDeskEQAudioProcessor::processChainImpl (
     // raw input through completely untouched, not even Input Trim).
     rawInputBufferRef.setSize (numCh, N, false, false, true);
     rawInputBufferRef.makeCopyOf (buffer, true);
+    if constexpr (std::is_same_v<FloatType, double>) rawDelayD.process (rawInputBufferRef, getLatencySamples());
+    else                                              rawDelay.process (rawInputBufferRef, getLatencySamples());
 
     // Input DC blocker (~5Hz corner, gap-closure item 4).
     for (int ch = 0; ch < numCh; ++ch)
@@ -356,6 +359,8 @@ void NovaDeskEQAudioProcessor::processChainImpl (
 
     dryBufferRef.setSize (numCh, N, false, false, true);
     dryBufferRef.makeCopyOf (buffer, true);
+    if constexpr (std::is_same_v<FloatType, double>) dryDelayD.process (dryBufferRef, getLatencySamples());
+    else                                              dryDelay.process (dryBufferRef, getLatencySamples());
 
     using namespace nova::desk;
 
@@ -477,6 +482,7 @@ void NovaDeskEQAudioProcessor::processChainImpl (
 
 void NovaDeskEQAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
+    hostBypass.feed (buffer);
     if (licenseGate.blocks (buffer)) return;   // not activated: pass audio through
     juce::ignoreUnused (midiMessages);
     juce::ScopedNoDenormals noDenormals;
@@ -496,6 +502,7 @@ void NovaDeskEQAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
 
 void NovaDeskEQAudioProcessor::processBlock (juce::AudioBuffer<double>& buffer, juce::MidiBuffer& midiMessages)
 {
+    hostBypass.feed (buffer);
     juce::ignoreUnused (midiMessages);
     juce::ScopedNoDenormals noDenormals;
 

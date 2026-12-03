@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include "NovaHostBypass.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
@@ -38,6 +39,9 @@ public:
    #endif
 
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Host bypass (DAW bypass button): play the input delayed by our latency, so the track stays in time.
+    void processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override { hostBypass.process (b, getLatencySamples()); }
+    NovaHostBypass hostBypass;
     using AudioProcessor::processBlock;
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -86,6 +90,13 @@ private:
     nova::seven::NovaVUBallistics vuBallistics;
 
     juce::AudioBuffer<float> dryBuffer;
+
+    // Delays dry/bypassed audio by the oversampler's latency so Mix blends in
+    // time and Bypass keeps the timing the host compensates for.
+    static constexpr int kLatencyRing = 8192;
+    juce::AudioBuffer<float> latencyRing { 2, kLatencyRing };
+    int latencyRingPos = 0;
+    void delayByLatency (juce::AudioBuffer<float>& b) noexcept;
 
     double currentSampleRate { 44100.0 };
     int lastAppliedOversamplingStages { 1 };

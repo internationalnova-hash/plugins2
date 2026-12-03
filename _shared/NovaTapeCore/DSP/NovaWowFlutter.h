@@ -65,6 +65,9 @@ namespace nova::tape
             }
         }
 
+        // Fixed delay the modulation swings around: part of the plugin's latency.
+        int getBaseDelaySamples() const noexcept { return baseDelaySamples; }
+
     private:
         float readInterpolated (const std::vector<float>& buf, float delaySamples) const noexcept
         {

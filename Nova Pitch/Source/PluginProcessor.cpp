@@ -236,6 +236,7 @@ void NovaPitchAudioProcessor::timerCallback()
 
 void NovaPitchAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    hostBypass.feed (buffer);
     if (licenseGate.blocks (buffer)) return;   // not activated: pass audio through
     juce::ScopedNoDenormals noDenormals;
 

@@ -93,6 +93,7 @@ void NovaBendAudioProcessor::timerCallback()
 
 void NovaBendAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& /*midi*/)
 {
+    hostBypass.feed (buffer);
     if (licenseGate.blocks (buffer)) return;   // not activated: pass audio through
     juce::ScopedNoDenormals noDenormals;
 

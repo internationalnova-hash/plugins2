@@ -55,7 +55,8 @@ namespace nova::tape
 
         void process (juce::AudioBuffer<float>& buffer) noexcept;
 
-        int getLatencySamples() const noexcept { return oversampler != nullptr ? (int) oversampler->getLatencyInSamples() : 0; }
+        // Oversampler latency + the wow/flutter delay line's fixed centre delay (present even at 0 depth).
+        int getLatencySamples() const noexcept { return (oversampler != nullptr ? (int) std::lround (oversampler->getLatencyInSamples()) : 0) + wowFlutter.getBaseDelaySamples(); }
 
         // Debug/metering - real (not decorative) level for UI VU meters.
         float getInputLevelDebug() const noexcept { return inputLevelDebug; }
@@ -81,6 +82,10 @@ namespace nova::tape
         std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
 
         juce::AudioBuffer<float> dryBuffer;
+        // Delays the dry tap by the oversampler latency so Mix and Bypass stay in time with the wet path.
+        static constexpr int kDryRing = 8192;
+        juce::AudioBuffer<float> dryRing { 2, kDryRing };
+        int dryRingPos = 0;
         // Internal 2-channel scratch buffer - ALL internal processing
         // assumes exactly 2 channels (matching how the oversampler is
         // constructed); process() copies a genuinely-mono caller buffer

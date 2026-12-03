@@ -245,6 +245,27 @@ int main()
                    + " rms50=" + juce::String (rms50, 4) + " rms100=" + juce::String (rms100, 4) + " spread=" + juce::String (spreadDb, 2) + "dB");
     }
 
+    std::cout << "\n[Integration] The lead vocal stays in the mix at every MIX setting\n";
+    for (float mixPercent : { 50.0f, 100.0f })
+    {
+        NovaDoublerEngine engine;
+        engine.prepare (sr);
+        engine.setParams (70.0f, 50.0f, mixPercent, true, false);
+        auto mono = makePinkNoise (n);
+        std::vector<float> outL ((size_t) n), outR ((size_t) n);
+        for (int start = 0; start < n; start += 512)
+        {
+            const int len = juce::jmin (512, n - start);
+            const float* blockIn[1] = { mono.data() + start };
+            engine.processBlock (blockIn, 1, outL.data() + start, outR.data() + start, len);
+        }
+        // project the output onto the time-aligned dry input: the lead's gain in the output
+        double xy = 0, xx = 0;
+        for (int i = n / 2; i < n; ++i) { xy += (double) mono[(size_t) i] * 0.5 * (outL[(size_t) i] + outR[(size_t) i]); xx += (double) mono[(size_t) i] * mono[(size_t) i]; }
+        const double leadGain = xy / juce::jmax (1.0e-12, xx);
+        check (leadGain > 0.9 && leadGain < 1.1, "MIX=" + juce::String (mixPercent, 0) + "%: lead at full level under the doubles, gain=" + juce::String (leadGain, 3));
+    }
+
     std::cout << "\n[Integration] Automation zipper: gradual sweep of all 4 params produces no discontinuity\n";
     {
         NovaDoublerEngine engine;

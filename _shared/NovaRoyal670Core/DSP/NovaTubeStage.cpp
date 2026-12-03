@@ -44,6 +44,12 @@ void NovaTubeStage::process (juce::AudioBuffer<float>& buffer) noexcept
     // coloration" requirement (caught by TubeTransformerValidation.cpp's
     // monotonicity check).
     const float driveGain = 1.0f + drive * 3.0f;
+    // tanh (g x) has small-signal gain g, not 1: normalise by the blend's slope at the
+    // origin so low-level audio passes at unity and only the saturation itself changes.
+    // (Dividing by a constant keeps THD rising monotonically with drive.)
+    const float asymSlope = 1.0f - std::tanh (kAsymmetryShift) * std::tanh (kAsymmetryShift);
+    const float smallSignalGain = driveGain * ((1.0f - evenHarmonicBias) + evenHarmonicBias * asymSlope);
+    const float makeup = 1.0f / juce::jmax (1.0e-3f, smallSignalGain);
 
     for (int ch = 0; ch < nCh; ++ch)
     {
@@ -59,7 +65,7 @@ void NovaTubeStage::process (juce::AudioBuffer<float>& buffer) noexcept
             const float symmetric = std::tanh (driven);
             const float asymmetric = std::tanh (driven + kAsymmetryShift) - std::tanh (kAsymmetryShift);
 
-            float y = symmetric * (1.0f - evenHarmonicBias) + asymmetric * evenHarmonicBias;
+            float y = (symmetric * (1.0f - evenHarmonicBias) + asymmetric * evenHarmonicBias) * makeup;
 
             // One-pole DC blocker.
             const float blocked = y - x1 + dcBlockR * y1;

@@ -227,8 +227,16 @@ void NovaCleanV2AudioProcessor::prepareToPlay (double sampleRate, int samplesPer
 {
     currentSampleRate = sampleRate;
     lookAheadSamples = juce::jmax (1, static_cast<int> (std::round (0.010 * currentSampleRate))); // 10 ms
-    const int nrLatency = nrHopSize;
-    setLatencySamples (juce::jmax (lookAheadSamples, nrLatency));
+    {
+        // de-click lookahead: the largest the repair window can ever need, so the delay never moves with a knob
+        const int papr = juce::jmax (4, static_cast<int> (std::round (0.002 * currentSampleRate)));
+        const int repairMax = juce::jmax (2, static_cast<int> (std::round (papr * 1.3)));
+        declickDelay = juce::jmax (juce::jmax (lookAheadSamples, 6), repairMax + papr + 2);
+    }
+    lowLatencyActive = apvts.getRawParameterValue ("lowLatency")->load() > 0.5f;
+    setLatencySamples (currentLatency());
+    for (auto* d : { &dryDelay, &nrSkipDelay }) for (auto& v : *d) v.assign (kDelayRing, 0.0f);
+    dryDelayPos = nrSkipPos = 0;
 
     const float dt = 1.0f / static_cast<float> (juce::jmax (1.0, currentSampleRate));
     const float rc = 1.0f / (2.0f * juce::MathConstants<float>::pi * 8000.0f);
@@ -279,6 +287,7 @@ bool NovaCleanV2AudioProcessor::isBusesLayoutSupported (const BusesLayout& layou
 
 void NovaCleanV2AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    hostBypass.feed (buffer);
     if (licenseGate.blocks (buffer)) return;   // not activated: pass audio through
     juce::ScopedNoDenormals noDenormals;
 
@@ -300,6 +309,30 @@ void NovaCleanV2AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     {
         dryBuffer.copyFrom (ch, 0, buffer, ch, 0, numSamples);
         removedBuffer.clear (ch, 0, numSamples);
+    }
+
+    // Low Latency: de-click only (no spectral NR); the host is told the new latency.
+    if (const bool ll = apvts.getRawParameterValue ("lowLatency")->load() > 0.5f; ll != lowLatencyActive)
+    {
+        lowLatencyActive = ll;
+        setLatencySamples (currentLatency());
+    }
+
+    // Dry path delayed by exactly the wet path's latency, so Mix and Bypass line up with the processed audio.
+    {
+        const int lat = currentLatency();
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const int w = (dryDelayPos + i) & (kDelayRing - 1);
+            const int rd = (w - lat + kDelayRing) & (kDelayRing - 1);
+            for (int ch = 0; ch < channels; ++ch)
+            {
+                auto& ring = dryDelay[(size_t) ch];
+                ring[(size_t) w] = dryBuffer.getSample (ch, i);
+                dryBuffer.setSample (ch, i, ring[(size_t) rd]);
+            }
+        }
+        dryDelayPos = (dryDelayPos + numSamples) & (kDelayRing - 1);
     }
 
     const auto mode = static_cast<Mode> (static_cast<int> (apvts.getRawParameterValue ("mode")->load()));
@@ -340,12 +373,13 @@ void NovaCleanV2AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     // near a real transient smears less of it.
     const int repairWindowSamples = juce::jmax (2, static_cast<int> (std::round (
         paprWindowSamples * juce::jmap (transientGuardNorm, 0.0f, 1.0f, 1.3f, 0.55f))));
-    const int requiredFuture = juce::jmax (processingDelaySamples, repairWindowSamples + paprWindowSamples + 2);
+    const int requiredFuture = declickDelay;   // fixed: reported latency must not move with Transient Guard
+    jassert (requiredFuture >= repairWindowSamples + paprWindowSamples + 2);
 
     int removedEvents = 0;
 
-    // --- NR stage: run STFT spectral noise reduction before click repair ---
-    if (cleanNorm > 0.01f)
+    // --- NR stage: STFT spectral noise reduction before click repair (fixed nrFftSize delay) ---
+    if (! lowLatencyActive)
     {
         juce::AudioBuffer<float> nrOut (channels, numSamples);
         nrOut.clear();
@@ -353,6 +387,21 @@ void NovaCleanV2AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
             processNRChannel (nrL, buffer.getReadPointer (0), nrOut.getWritePointer (0), numSamples, cleanNorm, preserveNorm);
         if (channels >= 2)
             processNRChannel (nrR, buffer.getReadPointer (1), nrOut.getWritePointer (1), numSamples, cleanNorm, preserveNorm);
+
+        // Clean at ~0: the plain input, delayed the same nrFftSize so the timing never changes with the knob
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const int w = (nrSkipPos + i) & (kDelayRing - 1);
+            const int rd = (w - nrFftSize + kDelayRing) & (kDelayRing - 1);
+            for (int ch = 0; ch < channels; ++ch)
+            {
+                auto& ring = nrSkipDelay[(size_t) ch];
+                ring[(size_t) w] = buffer.getSample (ch, i);
+                if (cleanNorm <= 0.01f) nrOut.setSample (ch, i, ring[(size_t) rd]);
+            }
+        }
+        nrSkipPos = (nrSkipPos + numSamples) & (kDelayRing - 1);
+
         for (int ch = 0; ch < channels; ++ch)
             buffer.copyFrom (ch, 0, nrOut, ch, 0, numSamples);
     }
@@ -488,8 +537,8 @@ void NovaCleanV2AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
             }
             else
             {
-                // Startup/pipeline fill: pass through until lookahead queue is primed.
-                x[i] = in;
+                // Startup/pipeline fill: silence until the lookahead queue is primed (keeps the delay constant).
+                x[i] = 0.0f;
                 removed[i] = 0.0f;
             }
         }

@@ -85,11 +85,11 @@ public:
             float wetL = 0.0f, wetR = 0.0f;
             ensemble.processSample (monoSource, wetL, wetR);
 
-            // Equal-power MIX crossfade (spec: avoid loudness jumps across
-            // the dry<->wet blend, unlike a linear crossfade).
-            const float mixAngle = mix * juce::MathConstants<float>::halfPi;
-            const float dryGain = std::cos (mixAngle);
-            const float wetGain = std::sin (mixAngle);
+            // MIX adds the doubles under the lead: the lead vocal always stays
+            // at full level, MIX sets how loud the doubles are beside it
+            // (0% = lead only, 100% = doubles as loud as the lead).
+            const float dryGain = 1.0f;
+            const float wetGain = mix;
             const float mixedL = dryL * dryGain + wetL * wetGain;
             const float mixedR = dryR * dryGain + wetR * wetGain;
 

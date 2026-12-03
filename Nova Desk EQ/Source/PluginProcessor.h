@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include "NovaHostBypass.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
@@ -45,6 +46,10 @@ public:
    #endif
 
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Host bypass (DAW bypass button): play the input delayed by our latency, so the track stays in time.
+    void processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override { hostBypass.process (b, getLatencySamples()); }
+    void processBlockBypassed (juce::AudioBuffer<double>& b, juce::MidiBuffer&) override { hostBypass.process (b, getLatencySamples()); }
+    NovaHostBypass hostBypass;
     void processBlock (juce::AudioBuffer<double>&, juce::MidiBuffer&) override;
     bool supportsDoublePrecisionProcessing() const override { return true; }
     using AudioProcessor::processBlock;
@@ -167,6 +172,38 @@ private:
     juce::SmoothedValue<float> bypassBlendSm; // 0 = fully wet, 1 = fully bypassed (dry)
 
     double currentSampleRate { 44100.0 };
+
+    // Delays the dry (Mix) and raw (Bypass) taps by the oversampler's latency, so
+    // Mix blends in time and Bypass keeps the timing the host compensates for.
+    template <typename FloatType>
+    struct LatencyDelay
+    {
+        static constexpr int kSize = 8192;
+        juce::AudioBuffer<FloatType> ring { 2, kSize };
+        int pos = 0;
+        void clear() { ring.clear(); pos = 0; }
+        void process (juce::AudioBuffer<FloatType>& b, int lat) noexcept
+        {
+            lat = juce::jlimit (0, kSize - 1, lat);
+            const int nCh = juce::jmin (b.getNumChannels(), ring.getNumChannels());
+            int p = pos;
+            for (int i = 0; i < b.getNumSamples(); ++i)
+            {
+                const int rd = (p - lat + kSize) % kSize;
+                for (int ch = 0; ch < nCh; ++ch)
+                {
+                    auto* r = ring.getWritePointer (ch);
+                    auto* x = b.getWritePointer (ch);
+                    r[p] = x[i];
+                    x[i] = r[rd];
+                }
+                p = (p + 1) % kSize;
+            }
+            pos = p;
+        }
+    };
+    LatencyDelay<float> dryDelay, rawDelay;
+    LatencyDelay<double> dryDelayD, rawDelayD;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (NovaDeskEQAudioProcessor)
 };

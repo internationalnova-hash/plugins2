@@ -84,9 +84,13 @@ namespace nova::punch
             wetL = clipSafeL.processSample (wetL);
             wetR = clipSafeR.processSample (wetR);
 
+            // Parallel blend against the crossover's own (unprocessed) band sum: the crossover is
+            // all-pass, so blending with the raw input instead cancelled near the crossover (-20 dB at Mix 50%).
+            const float dryL = bandsL.low + bandsL.mid + bandsL.high;
+            const float dryR = bandsR.low + bandsR.mid + bandsR.high;
             const float mix = mixSmoothed.getNextValue();
-            const float mixedL = inL[i] * (1.0f - mix) + wetL * mix;
-            const float mixedR = inR[i] * (1.0f - mix) + wetR * mix;
+            const float mixedL = dryL * (1.0f - mix) + wetL * mix;
+            const float mixedR = dryR * (1.0f - mix) + wetR * mix;
 
             const float bypassAmt = bypassSmoothed.getNextValue();
             outL[i] = inL[i] * (1.0f - bypassAmt) + mixedL * bypassAmt;

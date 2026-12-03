@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include "NovaHostBypass.h"
 #include <atomic>
 #include <deque>
 #include <vector>
@@ -26,6 +27,9 @@ public:
    #endif
 
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Host bypass (DAW bypass button): play the input delayed by our latency, so the track stays in time.
+    void processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override { hostBypass.process (b, getLatencySamples()); }
+    NovaHostBypass hostBypass;
     using AudioProcessor::processBlock;
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -98,6 +102,14 @@ private:
     juce::AudioBuffer<float> dryBuffer;
     juce::AudioBuffer<float> removedBuffer;
     int lookAheadSamples { 0 };
+    // Latency bookkeeping: NR overlap-add (nrFftSize) + de-click lookahead (fixed per sample rate).
+    int declickDelay { 0 };
+    bool lowLatencyActive { false };
+    int currentLatency() const noexcept { return (lowLatencyActive ? 0 : nrFftSize) + declickDelay; }
+    // Delay lines: the dry path (Mix / Bypass) matched to the wet path; and the NR stage when Clean is ~0.
+    static constexpr int kDelayRing = 8192;
+    std::array<std::vector<float>, 2> dryDelay, nrSkipDelay;
+    int dryDelayPos { 0 }, nrSkipPos { 0 };
     float detectHpAlpha { 0.0f };
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> mixSmoothed;
@@ -150,7 +162,7 @@ private:
             smoothedMag.assign (bins, 0.0f);
             smoothedMagInitialized = false;
             inputWritePos = 0;
-            outputWritePos = 0;
+            outputWritePos = fftSize / 4;   // one hop ahead of the read point: every frame lands in the future
             outputReadPos = 0;
             samplesSinceHop = 0;
         }

@@ -303,7 +303,7 @@ void NovaStutterAudioProcessor::setSelection (double a, double b)
 }
 
 int NovaStutterAudioProcessor::getNumPrograms() { return kNumPresets; }
-const juce::String NovaStutterAudioProcessor::getProgramName (int i) { return juce::isPositiveAndBelow (i, kNumPresets) ? kPresets[i].name : ""; }
+const juce::String NovaStutterAudioProcessor::getProgramName (int i) { return juce::isPositiveAndBelow (i, kNumPresets) ? juce::String::fromUTF8 (kPresets[i].name) : juce::String(); }
 void NovaStutterAudioProcessor::setCurrentProgram (int i)
 {
     if (! juce::isPositiveAndBelow (i, kNumPresets)) return;

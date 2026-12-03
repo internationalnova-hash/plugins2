@@ -98,6 +98,7 @@ void NovaMirrorProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 // ════════════════════════════════════════════════════════════════════════════
 void NovaMirrorProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
+    hostBypass.feed (buffer);
     juce::ScopedNoDenormals noDenormals;
     if (licenseGate.blocks (buffer)) return;   // not activated: pass audio through
 

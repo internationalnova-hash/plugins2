@@ -170,6 +170,8 @@ void NovaSevenAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBl
 
     dryBuffer.setSize (juce::jmax (2, getTotalNumOutputChannels()), samplesPerBlock);
     dryBuffer.clear();
+    latencyRing.clear();
+    latencyRingPos = 0;
 
     vuDisplayLevel.store (0.0f);
 
@@ -219,6 +221,7 @@ bool NovaSevenAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts
 
 void NovaSevenAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
+    hostBypass.feed (buffer);
     if (licenseGate.blocks (buffer)) return;   // not activated: pass audio through
     juce::ignoreUnused (midiMessages);
     juce::ScopedNoDenormals noDenormals;
@@ -241,6 +244,7 @@ void NovaSevenAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     const auto bypassed = apvts.getRawParameterValue (ParameterIDs::bypass)->load() > 0.5f;
     if (bypassed)
     {
+        delayByLatency (buffer);
         vuBallistics.process (buffer);
         vuDisplayLevel.store (vuBallistics.getDisplayLevelVu());
         return;
@@ -253,6 +257,7 @@ void NovaSevenAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     // branch point in the locked signal flow) but pre-color/EQ.
     dryBuffer.setSize (buffer.getNumChannels(), buffer.getNumSamples(), false, false, true);
     dryBuffer.makeCopyOf (buffer, true);
+    delayByLatency (dryBuffer);
 
     const auto characterModeIndex = (int) apvts.getRawParameterValue (ParameterIDs::characterMode)->load();
     const auto mode = characterModeIndex == 0 ? NovaCharacterMode::Clean
@@ -301,6 +306,27 @@ void NovaSevenAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     // VU meter taps the final output, post Out Trim (plan section 5.1).
     vuBallistics.process (buffer);
     vuDisplayLevel.store (vuBallistics.getDisplayLevelVu());
+}
+
+void NovaSevenAudioProcessor::delayByLatency (juce::AudioBuffer<float>& b) noexcept
+{
+    const int lat = juce::jlimit (0, kLatencyRing - 1, getLatencySamples());
+    const int n = b.getNumSamples();
+    const int nCh = juce::jmin (b.getNumChannels(), latencyRing.getNumChannels());
+    int pos = latencyRingPos;
+    for (int i = 0; i < n; ++i)
+    {
+        const int readPos = (pos - lat + kLatencyRing) % kLatencyRing;
+        for (int ch = 0; ch < nCh; ++ch)
+        {
+            auto* ring = latencyRing.getWritePointer (ch);
+            auto* x = b.getWritePointer (ch);
+            ring[pos] = x[i];
+            x[i] = ring[readPos];
+        }
+        pos = (pos + 1) % kLatencyRing;
+    }
+    latencyRingPos = pos;
 }
 
 bool NovaSevenAudioProcessor::hasEditor() const { return true; }

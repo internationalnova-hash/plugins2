@@ -36,6 +36,8 @@ namespace nova::tape
 
     void NovaTapeEngine::reset() noexcept
     {
+        dryRing.clear();
+        dryRingPos = 0;
         saturator.reset();
         headFilter.reset();
         wowFlutter.reset();
@@ -162,6 +164,23 @@ namespace nova::tape
         dryBuffer.setSize (2, numSamples, false, false, true);
         dryBuffer.copyFrom (0, 0, workBuffer, 0, 0, numSamples);
         dryBuffer.copyFrom (1, 0, workBuffer, 1, 0, numSamples);
+        {
+            const int lat = juce::jlimit (0, kDryRing - 1, getLatencySamples());
+            int p = dryRingPos;
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const int rd = (p - lat + kDryRing) % kDryRing;
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    auto* ring = dryRing.getWritePointer (ch);
+                    auto* d = dryBuffer.getWritePointer (ch);
+                    ring[p] = d[i];
+                    d[i] = ring[rd];
+                }
+                p = (p + 1) % kDryRing;
+            }
+            dryRingPos = p;
+        }
 
         inputLevelDebug = workBuffer.getMagnitude (0, numSamples);
 

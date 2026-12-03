@@ -55,7 +55,8 @@ void NovaTransformerStage::process (juce::AudioBuffer<float>& buffer) noexcept
 
             // Split off the low band, soft-clip it, recombine.
             low = lowSplitCoeff * low + (1.0f - lowSplitCoeff) * x;
-            const float satLow = std::tanh (low * lfSatDrive);
+            // tanh (k x) / k: unity for quiet lows, saturation only as they get loud (no LF level boost)
+            const float satLow = std::tanh (low * lfSatDrive) / lfSatDrive;
             const float withLfSat = satLow + (x - low);
 
             // Gentle HF softening: blend toward a lowpassed version by

@@ -96,7 +96,11 @@ namespace nova::tape
                 shaped = shaped * (1.0f - compressionAmount) + shaped * gr * compressionAmount;
             }
 
-            return shaped;
+            // Unity small-signal gain: the curve's slope at 0 is 1, so the drive multiplier (and the
+            // hysteresis memory feeding in with it) sets how hard the curve is hit, not the output level.
+            // Without this, quiet audio came out at driveAmount x - up to 18 dB down at low Tape settings.
+            const float smallSignalGain = driveAmount * (1.0f + effectiveBias * 0.6f);
+            return shaped / juce::jmax (1.0e-3f, smallSignalGain);
         }
 
         static float shapeCurve (float x) noexcept

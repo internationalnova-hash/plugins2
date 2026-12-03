@@ -15,7 +15,7 @@ namespace nova::punch
     {
         sr = sampleRate;
         minAttackSamples = (int) (0.002 * sr);   // ~2ms - let the attack actually develop before allowing a DECAY transition
-        maxAttackSamples = (int) (0.4 * sr);      // 400ms timeout - a sustained tone's plateau never actually falls
+        maxAttackSamples = (int) (0.05 * sr);     // 50ms cap: a drum attack is over by then (was 400ms, which let Punch act on whole notes)      // 400ms timeout - a sustained tone's plateau never actually falls
                                                    // kDecayStartFallFraction below its own running peak (its
                                                    // envelope-follower ripple is well under 15%), so without this
                                                    // escape hatch a held note would stay in ATTACK forever and never
@@ -125,7 +125,7 @@ namespace nova::punch
 
         prevMediumEnv = mediumEnvelope;
 
-        const float attackTarget = state == Region::Attack ? 1.0f : (state == Region::Decay ? 0.3f : 0.0f);
+        const float attackTarget = state == Region::Attack ? 1.0f : 0.0f;   // Punch shapes the attack only; Body owns decay + sustain
         const float bodyTarget = 1.0f - attackTarget;
 
         attackBlendSmoothed += blendSmoothAlpha * (attackTarget - attackBlendSmoothed);

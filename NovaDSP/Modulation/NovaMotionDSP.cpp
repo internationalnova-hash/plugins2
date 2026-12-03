@@ -94,17 +94,39 @@ void NovaMotionDSP::process (juce::AudioBuffer<float>& buf) noexcept
     dryBuf.setSize (nCh, N, false, false, true);
     dryBuf.makeCopyOf (buf, true);
 
-    // Filter — coefficients set once per block, processSample per sample
+    // Drive — soft saturation into the filter (0 = clean, identical to before)
+    if (params.drive > 0.001f)
+    {
+        const float k = 1.f + params.drive * 9.f, norm = 1.f / std::tanh (k);
+        for (int ch = 0; ch < nCh; ++ch)
+        {
+            auto* d = buf.getWritePointer (ch);
+            for (int i = 0; i < N; ++i) d[i] = std::tanh (d[i] * k) * norm * (1.f / (1.f + params.drive * 1.5f));
+        }
+    }
+
+    // LFO — sweeps the cutoff up to +/-2 octaves at full depth; coefficients updated every 32 samples
+    const bool lfoOn = params.lfoDepth > 0.001f && params.lfoRate > 0.0f;
+    const double lfoStep = juce::MathConstants<double>::twoPi * (double) juce::jmax (0.0f, params.lfoRate) / currentSR;
+
+    // Filter — coefficients set once per 32-sample slice, processSample per sample
     if (filterOn)
     {
-        const float safeCut = juce::jmin (params.cutoff, safeMaxCutoff);
         const float safeRes = juce::jlimit (0.1f, 4.0f, params.resonance);
-        filterL.setCutoffFrequency (safeCut); filterL.setResonance (safeRes);
-        filterR.setCutoffFrequency (safeCut); filterR.setResonance (safeRes);
-        for (int i = 0; i < N; ++i)
+        filterL.setResonance (safeRes); filterR.setResonance (safeRes);
+        for (int start = 0; start < N; start += 32)
         {
-            dataL[i] = filterL.processSample (0, dataL[i]);
-            dataR[i] = filterR.processSample (0, dataR[i]);
+            const int end = juce::jmin (N, start + 32);
+            float cut = params.cutoff;
+            if (lfoOn) cut *= std::pow (2.0f, 2.0f * params.lfoDepth * (float) std::sin (lfoPhase));
+            const float safeCut = juce::jlimit (20.f, safeMaxCutoff, cut);
+            filterL.setCutoffFrequency (safeCut); filterR.setCutoffFrequency (safeCut);
+            for (int i = start; i < end; ++i)
+            {
+                dataL[i] = filterL.processSample (0, dataL[i]);
+                dataR[i] = filterR.processSample (0, dataR[i]);
+            }
+            lfoPhase = std::fmod (lfoPhase + lfoStep * (end - start), juce::MathConstants<double>::twoPi);
         }
 
         // A state-variable filter's internal integrators persist across
@@ -156,7 +178,11 @@ void NovaMotionDSP::process (juce::AudioBuffer<float>& buf) noexcept
     if (reverbOn)
     {
         juce::Reverb::Parameters rp;
-        rp.roomSize   = params.size;
+        // Decay lengthens/shortens the room around its default (2.85 s = the Size knob alone, as before)
+        const float decayShift = params.decay >= 2.85f
+            ? 0.30f * std::log2 (params.decay / 2.85f) / std::log2 (10.0f / 2.85f)
+            : -0.30f * std::log2 (2.85f / juce::jmax (0.1f, params.decay)) / std::log2 (2.85f / 0.1f);
+        rp.roomSize   = juce::jlimit (0.0f, 0.98f, params.size + decayShift);
         rp.wetLevel   = params.reverbMix;
         rp.dryLevel   = 1.f - params.reverbMix;
         rp.damping    = 0.45f;

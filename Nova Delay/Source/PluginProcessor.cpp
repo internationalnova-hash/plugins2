@@ -655,8 +655,9 @@ void NovaDelayAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         fbInR = softClip (fbInR);
 
         const float freezeInputScale = 1.0f - (0.98f * freezeMix);
-        const float inToDelayL = inL * freezeInputScale;
-        const float inToDelayR = inR * freezeInputScale;
+        // Ping Pong: the input enters one side only, so the cross-fed feedback bounces L -> R -> L.
+        const float inToDelayL = (pingPongOn ? 0.5f * (inL + inR) : inL) * freezeInputScale;
+        const float inToDelayR = (pingPongOn ? 0.0f : inR) * freezeInputScale;
 
         auto* delayWriteL = delayBuffer.getWritePointer (0);
         auto* delayWriteR = delayBuffer.getWritePointer (1);

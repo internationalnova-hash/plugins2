@@ -62,6 +62,8 @@ private:
 
     juce::AudioBuffer<float> dryBuf;
 
+    double lfoPhase { 0.0 };          // LFO (sweeps the filter cutoff)
+
     bool prevFilterActive { false };
     bool prevDelayActive  { false };
     bool prevReverbActive { false };

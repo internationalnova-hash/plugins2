@@ -184,6 +184,7 @@ bool NovaClipAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 
 void NovaClipAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
+    hostBypass.feed (buffer);
     if (licenseGate.blocks (buffer)) return;   // not activated: pass audio through
     juce::ignoreUnused (midiMessages);
     juce::ScopedNoDenormals noDenormals;

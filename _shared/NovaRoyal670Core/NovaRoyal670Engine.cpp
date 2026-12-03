@@ -51,6 +51,8 @@ void NovaRoyal670Engine::prepare (const juce::dsp::ProcessSpec& spec, int oversa
 
 void NovaRoyal670Engine::reset() noexcept
 {
+    dryRing.clear();
+    dryRingPos = 0;
     inputStage.reset();
     outputStage.reset();
     detectorStereoA.reset();
@@ -149,6 +151,23 @@ void NovaRoyal670Engine::processBlock (juce::AudioBuffer<float>& buffer) noexcep
     // processing touches the buffer.
     dryBuffer.copyFrom (0, 0, L, numSamples);
     dryBuffer.copyFrom (1, 0, R, numSamples);
+    {
+        const int lat = juce::jlimit (0, kDryRing - 1, getLatencySamples());
+        int p = dryRingPos;
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const int rd = (p - lat + kDryRing) % kDryRing;
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                auto* ring = dryRing.getWritePointer (ch);
+                auto* d = dryBuffer.getWritePointer (ch);
+                ring[p] = d[i];
+                d[i] = ring[rd];
+            }
+            p = (p + 1) % kDryRing;
+        }
+        dryRingPos = p;
+    }
 
     // Block-rate smoothing for the tube/transformer drive parameters -
     // see the header comment on hrmDriveSmoothed01 etc.

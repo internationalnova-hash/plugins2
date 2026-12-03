@@ -55,3 +55,9 @@ _shared/third_party/ptformat/ptftool
 _shared/third_party/ptformat/ptx2json
 _shared/third_party/ptformat/ptunxor
 _shared/third_party/ptformat/ptgenmissing
+build-claims/
+_tests/claims/juce-8.0.8/
+_tests/claims/audio/
+_tests/claims/listen/
+_tests/claims/build/
+_tests/claims/logs/
