@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Nova Ride — mockup v1</title>
+<style>
+  :root{ --gold:#d4af6a; --gold-bright:#e8caa0; --gold-dim:rgba(212,175,106,0.14); --bg:#0d0d0f; --panel:#141416; --panel2:#1a1a1d; --line:rgba(212,175,106,0.28); --text:#d9d4c8; --muted:#7d786e; --blue:#7fa7c9; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{ background:#050506; display:flex; align-items:center; justify-content:center; min-height:100vh; font-family:-apple-system,"Helvetica Neue",Arial,sans-serif; color:var(--text); }
+  #stage{ width:1024px; height:640px; background:radial-gradient(ellipse at 50% 0%, #1c1b19 0%, var(--bg) 60%); border:1px solid var(--line); border-radius:14px; position:relative; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.04); }
+
+  /* header */
+  .hdr{ height:56px; display:flex; align-items:center; padding:0 22px; border-bottom:1px solid var(--line); }
+  .brand{ display:flex; align-items:center; gap:9px; font-size:10px; letter-spacing:.22em; color:var(--muted); width:250px; }
+  .brand img{ height:16px; }
+  .title{ flex:1; text-align:center; font-size:21px; letter-spacing:.16em; font-weight:300; }
+  .title b{ color:var(--gold); font-weight:700; }
+  .title small{ display:block; font-size:8.5px; letter-spacing:.32em; color:var(--muted); margin-top:2px; }
+  .presets{ width:250px; display:flex; justify-content:flex-end; gap:6px; align-items:center; }
+  .pbtn{ height:26px; min-width:26px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--gold); font-size:11px; display:flex; align-items:center; justify-content:center; padding:0 8px; }
+  .pname{ min-width:130px; color:var(--text); }
+
+  /* display */
+  .display{ position:absolute; left:22px; right:22px; top:72px; height:330px; background:linear-gradient(#101012,#0b0b0c); border:1px solid rgba(255,255,255,.06); border-radius:10px; box-shadow:inset 0 2px 14px rgba(0,0,0,.8); display:flex; }
+  .meter{ width:34px; padding:16px 0 26px; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .meter span{ font-size:8.5px; letter-spacing:.2em; color:var(--muted); }
+  .bar{ flex:1; width:8px; border-radius:4px; background:#1d1d20; position:relative; overflow:hidden; }
+  .bar i{ position:absolute; left:0; right:0; bottom:0; background:linear-gradient(to top,#6e5a35,var(--gold) 70%,#f0d9a8); border-radius:4px; }
+  .graph{ flex:1; position:relative; margin:14px 6px 22px; }
+  .graph svg{ width:100%; height:100%; display:block; }
+  .scale{ position:absolute; right:-2px; top:0; bottom:0; width:30px; font-size:8.5px; color:var(--muted); }
+  .scale div{ position:absolute; right:0; transform:translateY(-50%); }
+  .legend{ position:absolute; left:10px; top:6px; display:flex; gap:14px; font-size:9px; letter-spacing:.12em; color:var(--muted); }
+  .legend b{ display:inline-block; width:14px; height:2px; vertical-align:middle; margin-right:5px; }
+  .readout{ width:128px; border-left:1px solid rgba(255,255,255,.05); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; }
+  .readout .lbl{ font-size:8.5px; letter-spacing:.24em; color:var(--muted); }
+  .readout .big{ font-size:34px; font-weight:700; color:var(--gold); font-variant-numeric:tabular-nums; }
+  .readout .state{ font-size:9px; letter-spacing:.24em; color:var(--gold-bright); padding:3px 8px; border:1px solid var(--line); border-radius:10px; margin-top:2px; }
+  .gr{ width:10px; height:150px; border-radius:5px; background:#1d1d20; position:relative; margin:14px 0 6px; }
+  .gr .zero{ position:absolute; left:-6px; right:-6px; top:50%; height:1px; background:var(--muted); }
+  .gr i{ position:absolute; left:0; right:0; bottom:50%; height:24%; background:var(--gold); border-radius:5px 5px 0 0; box-shadow:0 0 10px rgba(212,175,106,.5); }
+  .readout .sub{ font-size:9px; color:var(--muted); }
+
+  /* controls */
+  .ctrls{ position:absolute; left:22px; right:22px; top:418px; height:166px; display:flex; gap:14px; }
+  .group{ background:var(--panel); border:1px solid rgba(255,255,255,.05); border-radius:10px; padding:12px 14px 10px; display:flex; flex-direction:column; }
+  .gtitle{ font-size:8.5px; letter-spacing:.26em; color:var(--muted); margin-bottom:8px; }
+  .row{ display:flex; gap:18px; align-items:flex-end; flex:1; }
+  .knob{ display:flex; flex-direction:column; align-items:center; gap:5px; }
+  .knob .k{ position:relative; }
+  .knob img{ display:block; }
+  .knob svg{ position:absolute; inset:-7px; }
+  .knob .name{ font-size:9.5px; letter-spacing:.16em; font-weight:600; }
+  .knob .val{ font-size:11.5px; color:var(--gold); font-variant-numeric:tabular-nums; }
+  .seg{ display:flex; flex-direction:column; gap:6px; width:118px; }
+  .seg div{ height:28px; border:1px solid var(--line); border-radius:6px; font-size:10px; letter-spacing:.2em; display:flex; align-items:center; justify-content:center; color:var(--muted); background:var(--panel2); }
+  .seg .on{ background:linear-gradient(#e2c58e,#b48f4f); color:#141210; font-weight:700; border-color:#e8caa0; }
+  .tog{ display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:9.5px; letter-spacing:.16em; font-weight:600; }
+  .sw{ width:32px; height:16px; border-radius:8px; background:#2a2a2e; position:relative; border:1px solid rgba(255,255,255,.08); }
+  .sw::after{ content:""; position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%; background:#777; }
+  .sw.on{ background:rgba(212,175,106,.35); } .sw.on::after{ left:18px; background:var(--gold); }
+  .hint{ font-size:8.5px; color:var(--muted); margin-top:3px; letter-spacing:.04em; }
+  .sc{ margin-top:8px; height:24px; border:1px solid rgba(255,255,255,.08); border-radius:5px; font-size:9.5px; color:var(--muted); display:flex; align-items:center; padding:0 8px; justify-content:space-between; }
+
+  /* footer */
+  .ftr{ position:absolute; left:0; right:0; bottom:0; height:44px; border-top:1px solid var(--line); display:flex; align-items:center; padding:0 22px; }
+  .byp{ height:26px; padding:0 18px; border:1px solid var(--line); border-radius:6px; font-size:10px; letter-spacing:.22em; color:var(--gold); display:flex; align-items:center; background:var(--panel); }
+  .tag{ flex:1; text-align:center; font-size:9px; letter-spacing:.3em; color:var(--muted); }
+  .ver{ font-size:9px; color:var(--muted); letter-spacing:.14em; }
+</style></head>
+<body>
+<div id="stage">
+  <div class="hdr">
+    <div class="brand"><img src="../public/img/n_logo.png" alt="">NOVA AUDIO</div>
+    <div class="title">NOVA <b>RIDE</b><small>INTELLIGENT VOCAL LEVELING</small></div>
+    <div class="presets"><div class="pbtn">‹</div><div class="pbtn pname">Default</div><div class="pbtn">›</div><div class="pbtn">⚙</div></div>
+  </div>
+
+  <div class="display">
+    <div class="meter"><span>IN</span><div class="bar"><i style="height:58%"></i></div></div>
+    <div class="graph">
+      <div class="legend"><span><b style="background:#5b6f82"></b>VOCAL IN</span><span><b style="background:var(--gold)"></b>RIDE</span><span><b style="background:repeating-linear-gradient(90deg,var(--gold-bright) 0 4px,transparent 4px 7px)"></b>TARGET −21 dB</span></div>
+      <svg viewBox="0 0 640 294" preserveAspectRatio="none" id="g"></svg>
+      <div class="scale" id="scale"></div>
+    </div>
+    <div class="meter"><span>OUT</span><div class="bar"><i style="height:64%"></i></div></div>
+    <div class="readout">
+      <div class="lbl">RIDE</div>
+      <div class="big">+2.8</div>
+      <div class="sub">dB</div>
+      <div class="gr"><div class="zero"></div><i></i></div>
+      <div class="state">RIDING</div>
+    </div>
+  </div>
+
+  <div class="ctrls">
+    <div class="group" style="flex:0 0 auto">
+      <div class="gtitle">LEVEL</div>
+      <div class="row" id="lvl"></div>
+    </div>
+    <div class="group" style="flex:0 0 auto">
+      <div class="gtitle">RESPONSE</div>
+      <div class="row" style="gap:16px" id="resp"></div>
+    </div>
+    <div class="group" style="flex:1">
+      <div class="gtitle">REFERENCE &amp; AUTOMATION</div>
+      <div class="tog">MUSIC <div class="sw on"></div></div>
+      <div class="hint">Ride relative to the instrumental</div>
+      <div class="sc"><span>Sidechain: Beat Bus</span><span style="color:var(--gold)">● LIVE</span></div>
+      <div class="tog" style="margin-top:12px">WRITE <div class="sw"></div></div>
+      <div class="hint">Write the ride to DAW automation</div>
+    </div>
+    <div class="group" style="flex:0 0 auto">
+      <div class="gtitle">OUTPUT</div>
+      <div class="row" id="out"></div>
+    </div>
+  </div>
+
+  <div class="ftr"><div class="byp">BYPASS</div><div class="tag">A MORE MUSICAL VOCAL</div><div class="ver">NOVA AUDIO · v1.2</div></div>
+</div>
+<script>
+  // knobs: image + gold value arc
+  function knob(el, name, val, size, frac, img){
+    const r=size/2+4, c=2*Math.PI*r, a=0.75*c;
+    el.insertAdjacentHTML('beforeend', `<div class="knob"><div class="k" style="width:${size}px;height:${size}px">
+      <svg viewBox="0 0 ${size+14} ${size+14}" width="${size+14}" height="${size+14}" style="transform:rotate(135deg)">
+        <circle cx="${size/2+7}" cy="${size/2+7}" r="${r}" fill="none" stroke="#2a2a2e" stroke-width="2.5" stroke-dasharray="${a} ${c}" stroke-linecap="round"/>
+        <circle cx="${size/2+7}" cy="${size/2+7}" r="${r}" fill="none" stroke="#d4af6a" stroke-width="2.5" stroke-dasharray="${a*frac} ${c}" stroke-linecap="round"/></svg>
+      <img src="../public/img/${img}" width="${size}" height="${size}" style="transform:rotate(${-135+270*frac}deg)"></div>
+      <div class="name">${name}</div><div class="val">${val}</div></div>`);
+  }
+  const L=document.getElementById('lvl'), R=document.getElementById('resp'), O=document.getElementById('out');
+  knob(L,'TARGET','−21.0 dB',78,0.1,'knob_target_large.png');
+  knob(L,'RANGE','±6 dB',56,0.33,'knob_medium.png');
+  R.insertAdjacentHTML('beforeend','<div class="seg"><div class="on">NATURAL</div><div>TIGHT</div><div>LIVE</div></div>');
+  knob(R,'SPEED','50 %',50,0.5,'knob_medium.png');
+  knob(R,'SENSITIVITY','50 %',50,0.5,'knob_sensitivity_small.png');
+  knob(O,'OUTPUT','+0.0 dB',56,0.5,'knob_medium.png');
+
+  // ride history (illustrative data)
+  const W=640,H=294, dbTop=-6, dbBot=-36, y=db=>(dbTop-db)/(dbTop-dbBot)*H;
+  const s=document.getElementById('scale');
+  [-6,-12,-18,-24,-30,-36].forEach(d=>s.insertAdjacentHTML('beforeend',`<div style="top:${(dbTop-d)/(dbTop-dbBot)*100}%">${d}</div>`));
+  let vin='', ride='', g=0; const pts=[];
+  for(let i=0;i<=320;i++){
+    const t=i/320, phrase=Math.sin(t*Math.PI*5.3)>-0.55;
+    const base = phrase ? (-21 + 6*Math.sin(t*9.1) - 3.5*Math.sin(t*23) + (t>0.55&&t<0.75?-6:0)) : -34;
+    const n = base + (phrase? 1.6*Math.sin(i*1.7)+1.1*Math.sin(i*0.73):0.6*Math.sin(i));
+    const target=-21; const want=phrase? Math.max(-6,Math.min(6,target-n)) : g*0.98; g+= (want-g)*0.12;
+    pts.push([t*W,n,g]);
+  }
+  pts.forEach(([x,n,gg],i)=>{ vin+=(i?'L':'M')+x.toFixed(1)+' '+y(n).toFixed(1); ride+=(i?'L':'M')+x.toFixed(1)+' '+y(n+gg).toFixed(1); });
+  const zeroY=y(-21);
+  let gfill='M0 '+zeroY; pts.forEach(([x,n,gg])=>gfill+=' L'+x.toFixed(1)+' '+(zeroY-gg*7).toFixed(1)); gfill+=' L'+W+' '+zeroY+' Z';
+  document.getElementById('g').innerHTML=`
+    ${[-12,-18,-24,-30].map(d=>`<line x1="0" x2="${W}" y1="${y(d)}" y2="${y(d)}" stroke="rgba(255,255,255,.05)"/>`).join('')}
+    <path d="${vin} L${W} ${H} L0 ${H} Z" fill="rgba(91,111,130,.16)"/>
+    <path d="${vin}" fill="none" stroke="#5b6f82" stroke-width="1.2"/>
+    <line x1="0" x2="${W}" y1="${zeroY}" y2="${zeroY}" stroke="#e8caa0" stroke-width="1.2" stroke-dasharray="6 4"/>
+    <path d="${ride}" fill="none" stroke="#d4af6a" stroke-width="2" style="filter:drop-shadow(0 0 4px rgba(212,175,106,.6))"/>
+    <line x1="${W-1}" x2="${W-1}" y1="0" y2="${H}" stroke="rgba(212,175,106,.5)"/>`;
+</script>
+</body></html>

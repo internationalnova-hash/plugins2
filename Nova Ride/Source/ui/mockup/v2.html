@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Nova Ride — mockup v2</title>
+<style>
+  :root{ --gold:#d4af6a; --gold-bright:#e8caa0; --bg:#0d0d0f; --panel:#141416; --panel2:#1a1a1d; --line:rgba(212,175,106,0.28); --text:#d9d4c8; --muted:#7d786e; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{ background:#050506; display:flex; align-items:center; justify-content:center; min-height:100vh; font-family:-apple-system,"Helvetica Neue",Arial,sans-serif; color:var(--text); }
+  #stage{ width:1024px; height:640px; background:radial-gradient(ellipse at 50% 0%, #1c1b19 0%, var(--bg) 60%); border:1px solid var(--line); border-radius:14px; position:relative; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.7); }
+
+  .hdr{ height:56px; display:flex; align-items:center; padding:0 22px; border-bottom:1px solid var(--line); }
+  .brand{ display:flex; align-items:center; gap:9px; font-size:10px; letter-spacing:.22em; color:var(--muted); width:250px; }
+  .brand img{ height:16px; }
+  .title{ flex:1; text-align:center; font-size:21px; letter-spacing:.16em; font-weight:300; }
+  .title b{ color:var(--gold); font-weight:700; }
+  .title small{ display:block; font-size:8.5px; letter-spacing:.32em; color:var(--muted); margin-top:2px; }
+  .presets{ width:250px; display:flex; justify-content:flex-end; gap:6px; }
+  .pbtn{ height:26px; min-width:26px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--gold); font-size:11px; display:flex; align-items:center; justify-content:center; padding:0 8px; }
+  .pname{ min-width:130px; color:var(--text); }
+
+  .body{ position:absolute; top:56px; bottom:44px; left:0; right:0; display:grid; grid-template-columns:1fr 330px 1fr; }
+  .side{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:30px; padding:0 30px; }
+
+  .knob{ display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .knob .k{ position:relative; }
+  .knob img{ display:block; }
+  .knob svg{ position:absolute; left:-7px; top:-7px; }
+  .knob .name{ font-size:10.5px; letter-spacing:.22em; font-weight:600; margin-top:4px; }
+  .knob .val{ font-size:13px; color:var(--gold); font-variant-numeric:tabular-nums; }
+  .knob .hint{ font-size:9px; color:var(--muted); }
+  .pair{ display:flex; gap:34px; }
+
+  .seg{ display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg div{ width:84px; height:32px; font-size:10px; letter-spacing:.2em; display:flex; align-items:center; justify-content:center; color:var(--muted); background:var(--panel2); }
+  .seg div + div{ border-left:1px solid var(--line); }
+  .seg .on{ background:linear-gradient(#e2c58e,#b48f4f); color:#141210; font-weight:700; }
+  .blabel{ font-size:9px; letter-spacing:.26em; color:var(--muted); text-align:center; margin-bottom:8px; }
+
+  /* centre fader module */
+  .center{ display:flex; flex-direction:column; align-items:center; justify-content:center; padding:18px 0; }
+  .mod{ width:290px; flex:1; background:linear-gradient(#111113,#0b0b0c); border:1px solid rgba(255,255,255,.06); border-radius:12px; box-shadow:inset 0 2px 14px rgba(0,0,0,.8); display:flex; justify-content:center; gap:16px; padding:22px 0 16px; position:relative; }
+  .col{ display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .col span{ font-size:9px; letter-spacing:.22em; color:var(--muted); }
+  .bar{ flex:1; width:10px; border-radius:5px; background:#1d1d20; position:relative; overflow:hidden; }
+  .bar i{ position:absolute; left:0; right:0; bottom:0; background:linear-gradient(to top,#6e5a35,var(--gold) 70%,#f0d9a8); border-radius:5px; }
+  .scale{ position:relative; width:26px; font-size:9px; color:var(--muted); }
+  .scale div{ position:absolute; right:0; transform:translateY(-50%); }
+  .scale div.z{ color:var(--gold); font-weight:700; }
+  .fader{ position:relative; width:56px; }
+  .rail{ position:absolute; left:50%; top:0; bottom:0; width:6px; margin-left:-3px; border-radius:3px; background:#050506; box-shadow:inset 0 0 0 1px rgba(255,255,255,.06); }
+  .zero{ position:absolute; left:-4px; right:-4px; top:50%; border-top:1px dashed var(--gold-bright); opacity:.7; }
+  .fill{ position:absolute; left:50%; width:6px; margin-left:-3px; background:var(--gold); box-shadow:0 0 10px rgba(212,175,106,.6); border-radius:3px; }
+  .cap{ position:absolute; left:0; right:0; height:30px; margin-top:-15px; border-radius:5px; background:linear-gradient(#f0d9a8,#c9a45f 45%,#8f723f); box-shadow:0 4px 10px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.5); }
+  .cap::after{ content:""; position:absolute; left:8px; right:8px; top:14px; height:2px; background:#3a2e18; border-radius:1px; }
+  .readout{ margin-top:14px; text-align:center; }
+  .readout .big{ font-size:28px; font-weight:700; color:var(--gold); font-variant-numeric:tabular-nums; }
+  .readout .state{ font-size:9px; letter-spacing:.3em; color:var(--gold-bright); margin-top:2px; }
+
+  .tog{ display:flex; align-items:center; gap:12px; font-size:10.5px; letter-spacing:.2em; font-weight:600; }
+  .sw{ width:34px; height:18px; border-radius:9px; background:#2a2a2e; position:relative; border:1px solid rgba(255,255,255,.08); }
+  .sw::after{ content:""; position:absolute; top:3px; left:3px; width:10px; height:10px; border-radius:50%; background:#777; }
+  .sw.on{ background:rgba(212,175,106,.35); } .sw.on::after{ left:19px; background:var(--gold); }
+
+  .ftr{ position:absolute; left:0; right:0; bottom:0; height:44px; border-top:1px solid var(--line); display:flex; align-items:center; padding:0 22px; gap:26px; }
+  .byp{ height:26px; padding:0 18px; border:1px solid var(--line); border-radius:6px; font-size:10px; letter-spacing:.22em; color:var(--gold); display:flex; align-items:center; background:var(--panel); }
+  .sc{ font-size:9.5px; color:var(--muted); letter-spacing:.06em; }
+  .ver{ margin-left:auto; font-size:9px; color:var(--muted); letter-spacing:.14em; }
+</style></head>
+<body>
+<div id="stage">
+  <div class="hdr">
+    <div class="brand"><img src="../public/img/n_logo.png" alt="">NOVA AUDIO</div>
+    <div class="title">NOVA <b>RIDE</b><small>INTELLIGENT VOCAL LEVELING</small></div>
+    <div class="presets"><div class="pbtn">‹</div><div class="pbtn pname">Default</div><div class="pbtn">›</div><div class="pbtn">⚙</div></div>
+  </div>
+
+  <div class="body">
+    <div class="side" id="left"></div>
+
+    <div class="center">
+      <div class="mod">
+        <div class="col"><span>IN</span><div class="bar"><i style="height:52%"></i></div></div>
+        <div class="col"><span>&nbsp;</span><div class="scale" id="scale" style="flex:1"></div></div>
+        <div class="col"><span>RIDE</span>
+          <div class="fader" style="flex:1"><div class="rail"></div><div class="zero"></div>
+            <div class="fill" style="top:38%;bottom:50%"></div><div class="cap" style="top:38%"></div></div>
+        </div>
+        <div class="col"><span>OUT</span><div class="bar"><i style="height:60%"></i></div></div>
+      </div>
+      <div class="readout"><div class="big">+2.8 dB</div><div class="state">RIDING</div></div>
+    </div>
+
+    <div class="side" id="right">
+      <div><div class="blabel">MODE</div><div class="seg"><div class="on">NATURAL</div><div>TIGHT</div><div>LIVE</div></div></div>
+      <div class="pair" id="resp"></div>
+      <div id="out"></div>
+    </div>
+  </div>
+
+  <div class="ftr">
+    <div class="byp">BYPASS</div>
+    <div class="tog">MUSIC <div class="sw on"></div></div><div class="sc">Sidechain: Beat Bus <span style="color:var(--gold)">●</span></div>
+    <div class="tog">WRITE <div class="sw"></div></div>
+    <div class="ver">NOVA AUDIO · v1.2</div>
+  </div>
+</div>
+<script>
+  function knob(el, name, val, size, frac, img, hint){
+    const r=size/2+4, c=2*Math.PI*r, a=0.75*c, v=size+14;
+    el.insertAdjacentHTML('beforeend', `<div class="knob"><div class="k" style="width:${size}px;height:${size}px">
+      <svg viewBox="0 0 ${v} ${v}" width="${v}" height="${v}" style="transform:rotate(135deg)">
+        <circle cx="${v/2}" cy="${v/2}" r="${r}" fill="none" stroke="#2a2a2e" stroke-width="3" stroke-dasharray="${a} ${c}" stroke-linecap="round"/>
+        <circle cx="${v/2}" cy="${v/2}" r="${r}" fill="none" stroke="#d4af6a" stroke-width="3" stroke-dasharray="${a*frac} ${c}" stroke-linecap="round"/></svg>
+      <img src="../public/img/${img}" width="${size}" height="${size}" style="transform:rotate(${-135+270*frac}deg)"></div>
+      <div class="name">${name}</div><div class="val">${val}</div>${hint?`<div class="hint">${hint}</div>`:''}</div>`);
+  }
+  knob(document.getElementById('left'),'TARGET','−21.0 dB',132,0.1,'knob_target_large.png','Where the vocal should sit');
+  knob(document.getElementById('left'),'RANGE','±6 dB',72,0.33,'knob_medium.png','Most it will move');
+  const R=document.getElementById('resp');
+  knob(R,'SPEED','50 %',64,0.5,'knob_medium.png');
+  knob(R,'SENSITIVITY','50 %',64,0.5,'knob_sensitivity_small.png');
+  knob(document.getElementById('out'),'OUTPUT','+0.0 dB',64,0.5,'knob_medium.png');
+  const s=document.getElementById('scale');
+  [['+12',0],['+6',25],['0',50],['−6',75],['−12',100]].forEach(([t,p])=>s.insertAdjacentHTML('beforeend',`<div class="${t==='0'?'z':''}" style="top:${p}%">${t}</div>`));
+</script>
+</body></html>
