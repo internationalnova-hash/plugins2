@@ -95,7 +95,10 @@ namespace nova::ride
             if (currentParams.musicEnabled)
             {
                 const float blend = sidechainResult.sidechainPresence;
-                effectiveTargetDb = lerp (currentParams.targetDb, sidechainResult.musicLevelDb + currentParams.targetDb, blend);
+                // With Music on, Target sets the vocal relative to the music, measured from the
+                // default: at the default the vocal sits level with the music.
+                effectiveTargetDb = lerp (currentParams.targetDb,
+                                          sidechainResult.musicLevelDb + (currentParams.targetDb - kDefaultTargetDb), blend);
             }
 
             const float rideLinearGain = gainEngine.process (detectorResult.levelDb, detectorResult.gateOpen,

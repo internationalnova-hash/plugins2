@@ -728,6 +728,14 @@ void NovaConsoleDSP::processPreamp (juce::AudioBuffer<float>& buffer,
             const float oddW       = 0.55f + 0.45f * profile.oddDrive;
             const float evenW      = 0.35f + 0.55f * profile.evenDrive;
             const float satNorm    = 1.0f / juce::jmax (0.35f, oddW + evenW);
+            // Drive colours, it does not boost: divide out the stage's small-signal slope
+            // (stageGain * odd-path slope at rest; the even path has zero slope), so quiet
+            // material passes at unity and Drive adds harmonics/compression, like a console
+            // channel whose gain and trim are linked.
+            const float sechO      = 1.0f / std::cosh (asym * clipDrive);
+            const float sechE      = 1.0f / std::cosh (asym * 0.92f * clipDrive);
+            const float slope      = stageGain * clipDrive * (oddW * sechO * sechO + evenW * 0.92f * sechE * sechE) * satNorm;
+            const float makeup     = 1.0f / juce::jmax (1.0e-3f, slope);
 
             const float input = channelData[i] * stageGain;
             float x = 0.0f;
@@ -746,7 +754,7 @@ void NovaConsoleDSP::processPreamp (juce::AudioBuffer<float>& buffer,
 
             x /= static_cast<float> (osFactor);
             x = applyColorTilt (x, colorNow);
-            x = x * (0.985f + 0.03f * profile.transientRetention);
+            x = x * makeup * (0.985f + 0.03f * profile.transientRetention);
             x = x * trimNow;
             channelData[i] = juce::jlimit (-1.2f, 1.2f, x);
             previousIn = input;
@@ -1297,7 +1305,11 @@ void NovaConsoleDSP::processAnalogEngine (juce::AudioBuffer<float>& buffer,
                 x += (odd * oddW + even * evenW) * satNorm;
             }
 
-            x /= static_cast<float> (osFactor);
+            // Heat colours, it does not boost: divide out the small-signal slope
+            const float eArg  = (0.03f + contourTilt) * evenDriveVar * clipDriveVar;
+            const float sechE = 1.0f / std::cosh (eArg);
+            const float slope = (harmonicDrive * clipDriveVar * oddW + evenDriveVar * clipDriveVar * sechE * sechE * evenW) * satNorm;
+            x /= static_cast<float> (osFactor) * juce::jmax (1.0e-3f, slope);
             const float toneMemoryCoeff = juce::jlimit (0.992f, 0.999f, 0.996f + contourTilt * 0.10f);
             analogToneMemory[0] = toneMemoryCoeff * analogToneMemory[0] + (1.0f - toneMemoryCoeff) * x;
             const float toneBlend = juce::jlimit (0.008f, 0.030f, 0.015f + contourMotion * 0.01f);
@@ -1369,8 +1381,9 @@ void NovaConsoleDSP::processAnalogEngine (juce::AudioBuffer<float>& buffer,
             r += saturateSmooth (rInterp * satDriveR);
         }
 
-        l /= static_cast<float> (osFactor);
-        r /= static_cast<float> (osFactor);
+        // Heat colours, it does not boost: tanh(g*x)/g keeps unity small-signal gain
+        l /= static_cast<float> (osFactor) * juce::jmax (1.0e-3f, satDriveL);
+        r /= static_cast<float> (osFactor) * juce::jmax (1.0e-3f, satDriveR);
         previousL = left[i];
         previousR = right[i];
 

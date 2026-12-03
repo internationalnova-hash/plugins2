@@ -145,6 +145,13 @@ static Register ride ("nova-ride", [] (Plugin& pl, Report& r) {
     const int n = v.getNumSamples();
     const double inSw = rmsDb (in, 0, n) - rmsDb (in, n, 2 * n), outSw = rmsDb (o, n / 2, n) - rmsDb (o, n + n / 2, 2 * n);
     r.below (outSw, inSw - 5, "rides a quiet phrase back up (loud-quiet gap, " + dbs (inSw) + " in)");
+    // defaults (Target -21 dB, like Waves Vocal Rider): a vocal already near -21 dB is left near where it is
+    {
+        Buffer w = v; const double lvl = rmsDb (w, 0, n);
+        w.applyGain ((float) juce::Decibels::decibelsToGain (-21.0 - lvl));
+        auto d = runWith (pl, [&] {}, w);
+        r.below (std::abs (rmsDb (d, n / 4, n) - rmsDb (w, n / 4, n)), 3, "defaults: a vocal already around the -21 dB target isn't pushed up or down", "dB");
+    }
 });
 
 // ── Nova Tape ──────────────────────────────────────────────────────────────

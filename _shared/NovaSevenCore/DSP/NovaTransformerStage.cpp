@@ -56,7 +56,7 @@ void NovaTransformerStage::process (juce::AudioBuffer<float>& buffer) noexcept
         {
             const float x = samples[sample];
             const float sign = x >= 0.0f ? 1.0f : -1.0f;
-            samples[sample] = std::tanh (x * k) + kEvenHarmonicAmount * x * x * sign;
+            samples[sample] = std::tanh (x * k) / k + kEvenHarmonicAmount * x * x * sign;   // unity small-signal gain
         }
     }
 

@@ -180,7 +180,7 @@ function wireModeButtons() {
 var TARGET_MIN_DB = -24.0;
 var TARGET_MAX_DB = 6.0;
 var ABSOLUTE_TICKS = [6, 0, -6, -12, -18, -24];
-var currentTargetDb = 0.0;
+var currentTargetDb = -21.0;
 
 var RIDE_HISTORY_SIZE = 240; // ~8s @ 30Hz
 var rideHistory = new Float32Array(RIDE_HISTORY_SIZE);

@@ -3,10 +3,10 @@
 
 NovaRidePresetManager::NovaRidePresetManager()
 {
-    presets.push_back ({ "Default",        0.0f, 1, 50.0f, 50.0f, 0.0f, 0, false });
-    presets.push_back ({ "Broadcast Smooth", 0.0f, 1, 30.0f, 40.0f, 0.0f, 0, false });
-    presets.push_back ({ "Modern Tight",    0.0f, 1, 60.0f, 60.0f, 0.0f, 1, false });
-    presets.push_back ({ "Live Safety",     -2.0f, 2, 80.0f, 65.0f, 0.0f, 2, false });
+    presets.push_back ({ "Default",        -21.0f, 1, 50.0f, 50.0f, 0.0f, 0, false });
+    presets.push_back ({ "Broadcast Smooth", -21.0f, 1, 30.0f, 40.0f, 0.0f, 0, false });
+    presets.push_back ({ "Modern Tight",    -21.0f, 1, 60.0f, 60.0f, 0.0f, 1, false });
+    presets.push_back ({ "Live Safety",     -23.0f, 2, 80.0f, 65.0f, 0.0f, 2, false });
 }
 
 const NovaRidePresetManager::Preset& NovaRidePresetManager::getPreset (int index) const noexcept

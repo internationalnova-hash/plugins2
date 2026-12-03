@@ -64,9 +64,15 @@ void NovaClassAAmp::process (juce::AudioBuffer<float>& buffer) noexcept
             const float cubic = driven * driven * driven;
             const float skewed = driven + mode.asymmetry * 0.3f * cubic;
 
-            samples[sample] = driven >= 0.0f
+            // Preamp Gain colours, it does not boost: divide out the small-signal slope
+            // (driveGain * curve, averaged over both half-waves) so quiet material passes at
+            // unity, like a channel whose gain and output are linked.
+            const float kNeg = juce::jmax (0.2f, mode.baseCurve - mode.asymmetry * 0.4f);
+            const float makeup = 1.0f / juce::jmax (1.0e-3f, driveGain * 0.5f * (mode.baseCurve + kNeg));
+
+            samples[sample] = makeup * (driven >= 0.0f
                 ? std::tanh (skewed * k)
-                : std::tanh (skewed * juce::jmax (0.2f, k - mode.asymmetry * 0.4f));
+                : std::tanh (skewed * juce::jmax (0.2f, k - mode.asymmetry * 0.4f)));
         }
     }
 }

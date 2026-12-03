@@ -320,7 +320,7 @@ namespace
             engine.prepare (sr, 512);
             auto params = defaultParams();
             params.musicEnabled = true;
-            params.targetDb = 0.0f;
+            params.targetDb = kDefaultTargetDb;   // with Music: "level with the music"; without: absolute -21 dB
             // Range wide open so neither scenario saturates at the clamp
             // ceiling - that would mask the real difference in effective
             // target between "riding to an absolute Target" (disconnected)

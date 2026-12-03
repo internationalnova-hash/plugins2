@@ -103,3 +103,8 @@
 - **Delay-compensation scan (processed audio arrives at the reported latency):** 41 pass; AI Vocal, Melody, Punch too reshaped to time (info only).
 - **Nova Doubler — FIXED (per your call).** Mix was an equal-power crossfade, so the default Mix 100% removed the lead entirely (doubles only, ~19 ms late). Now the lead always stays at full level and Mix sets how loud the doubles are beside it (0% = lead only, 100% = doubles as loud as the lead). New checks in the claims and in its own IntegrationValidation: lead gain 1.00 at Mix 50% and 100%. Default level +1.9 dB on pink noise. 25/25 claims, 7 own suites pass.
 - **Own test suites of all changed plugins: 53/53 + Doubler 7/7 pass.**
+
+## Defaults pass (2026-12-03, per your call: follow SSL/Neve and Waves Vocal Rider)
+- **Nova Console — FIXED.** Preamp Drive and Analog Heat used un-normalised tanh(g·x) stages: +13 dB on quiet audio at defaults. Both now divide out their small-signal slope, so Drive/Heat add harmonics and soft compression without a level jump (like a console channel with linked gain/trim). Defaults now +1.2 dB on quiet pink. 17/17 claims.
+- **Nova 7even — FIXED.** Class-A preamp and transformer had the same flaw: +10 dB at defaults. Now 0.0 dB; Preamp Gain still adds harmonics. 24/24 claims, 7 own suites pass. (Nova Vox shares Console's DSP: 23/23.)
+- **Nova Ride — default changed.** Target default 0 dB → -21 dB (Waves Vocal Rider's default; Range ±6 already matched). Factory presets shifted by -21 dB. With Music on, Target is now measured from -21, so the Music-mode default still means "level with the music". Caveat: an old session that used Music mode with a non-default Target will sit 21 dB higher relative to the music. 19/19 claims, 3 own suites pass.

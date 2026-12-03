@@ -44,7 +44,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout NovaRideAudioProcessor::crea
         juce::ParameterID { ParameterIDs::target, 1 },
         "Target",
         juce::NormalisableRange<float> (-24.0f, 6.0f, 0.01f),
-        0.0f,
+        nova::ride::kDefaultTargetDb,   // -21 dB, the vocal-rider industry default
         juce::String(),
         juce::AudioProcessorParameter::genericParameter,
         [] (float value, int) { return juce::String (value, 1) + " dB"; }));

@@ -26,7 +26,7 @@ namespace nova::ride
 
         struct Params
         {
-            float targetDb = 0.0f;
+            float targetDb = kDefaultTargetDb;
             float rangeDb = 6.0f;
             float speedNorm = 0.5f;
             float sensitivityNorm = 0.5f;

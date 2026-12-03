@@ -7,6 +7,9 @@
 
 namespace nova::ride
 {
+    // Default Target (dB), matching the common vocal-rider default (-21 dB, mid-scale on Waves Vocal Rider)
+    inline constexpr float kDefaultTargetDb = -21.0f;
+
     // ------------------------------------------------------------------
     // Per-Mode timing/threshold table. SPEED (0..1) linearly interpolates
     // between each field's "Slow" and "Fast" endpoint within whichever Mode

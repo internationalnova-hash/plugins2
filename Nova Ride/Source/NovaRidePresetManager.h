@@ -10,7 +10,7 @@ public:
     struct Preset
     {
         juce::String name;
-        float targetDb = 0.0f;
+        float targetDb = -21.0f;
         int   rangeIndex = 1; // 0=±3, 1=±6, 2=±9, 3=±12
         float speedPercent = 50.0f;
         float sensitivityPercent = 50.0f;
