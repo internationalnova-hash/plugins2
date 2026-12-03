@@ -7,7 +7,10 @@
 # signs that .pkg with the Developer ID Installer identity, submits it to
 # Apple for notarization, and staples the resulting ticket.
 #
-# AAX is deliberately never touched here even when the plugin's FORMATS
+# AAX (2026-12-03): signed with PACE wraptool (needs the iLok USB with the "PACE Tools"
+# license plugged in, and the wraptool password saved in the Keychain once) and installed
+# to /Library/Application Support/Avid/Audio/Plug-Ins. NO_AAX=1 builds without it.
+# (Older note:) AAX was deliberately never touched here even when the plugin's FORMATS
 # list includes it (building "_All" builds it as a side effect but it is
 # not signed/packaged) - matches this catalog's established "AAX path
 # wired, not shipped" posture; AAX has its own PACE/Avid signing
@@ -60,6 +63,12 @@ ARTEFACTS="$BUILD_DIR/${CMAKE_TARGET}_artefacts/Release"
 VST3_BUNDLE="$ARTEFACTS/VST3/${PRODUCT_NAME}.vst3"
 AU_BUNDLE="$ARTEFACTS/AU/${PRODUCT_NAME}.component"
 APP_BUNDLE="$ARTEFACTS/Standalone/${PRODUCT_NAME}.app"
+AAX_BUNDLE="$ARTEFACTS/AAX/${PRODUCT_NAME}.aaxplugin"
+
+WRAPTOOL="/Applications/PACEAntiPiracy/Eden/Fusion/Versions/6/bin/wraptool"
+PACE_ACCOUNT="internationalnova@gmail.com"
+PACE_CUSTOMER_NUMBER="FRX2-70WX-FR61-F762"
+PACE_CUSTOMER_NAME="Giovanni Nova"
 
 BUNDLES=()
 for b in "$VST3_BUNDLE" "$AU_BUNDLE" "$APP_BUNDLE"; do
@@ -86,6 +95,22 @@ for b in "${BUNDLES[@]}"; do
     codesign --verify --deep --strict --verbose=2 "$b"
 done
 
+SIGNED_AAX=""
+if [ "${NO_AAX:-0}" != "1" ] && [ -e "$AAX_BUNDLE" ]; then
+    echo "==> [$PRODUCT_NAME 3/7] PACE-signing the AAX (Pro Tools)"
+    if [ ! -x "$WRAPTOOL" ]; then
+        echo "ERROR: wraptool not found at $WRAPTOOL (install PACE AAX Code Signing, or NO_AAX=1)" >&2; exit 1
+    fi
+    if ! "$WRAPTOOL" sign --account "$PACE_ACCOUNT" --signid "$APP_IDENTITY" \
+            --customernumber "$PACE_CUSTOMER_NUMBER" --customername "$PACE_CUSTOMER_NAME" \
+            --dsigharden --in "$AAX_BUNDLE"; then
+        echo "ERROR: AAX signing failed - is the iLok (PACE Tools license) plugged in? Or build with NO_AAX=1." >&2; exit 1
+    fi
+    "$WRAPTOOL" verify --in "$AAX_BUNDLE"
+    codesign --verify --deep --strict --verbose=2 "$AAX_BUNDLE"
+    SIGNED_AAX="$AAX_BUNDLE"
+fi
+
 echo "==> [$PRODUCT_NAME 4/7] Staging installer root"
 rm -rf "$PKG_ROOT"
 mkdir -p "$PKG_ROOT/Library/Audio/Plug-Ins/VST3"
@@ -94,6 +119,10 @@ mkdir -p "$PKG_ROOT/Applications"
 [ -e "$VST3_BUNDLE" ] && cp -R "$VST3_BUNDLE" "$PKG_ROOT/Library/Audio/Plug-Ins/VST3/"
 [ -e "$AU_BUNDLE" ] && cp -R "$AU_BUNDLE" "$PKG_ROOT/Library/Audio/Plug-Ins/Components/"
 [ -e "$APP_BUNDLE" ] && cp -R "$APP_BUNDLE" "$PKG_ROOT/Applications/"
+if [ -n "$SIGNED_AAX" ]; then
+    mkdir -p "$PKG_ROOT/Library/Application Support/Avid/Audio/Plug-Ins"
+    cp -R "$SIGNED_AAX" "$PKG_ROOT/Library/Application Support/Avid/Audio/Plug-Ins/"
+fi
 
 # No extended attributes / AppleDouble "._" entries in the payload: on some
 # systems they install as stray "._Plugin.vst3" files that DAWs try to scan.
